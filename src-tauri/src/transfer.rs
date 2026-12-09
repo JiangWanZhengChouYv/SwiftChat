@@ -519,7 +519,7 @@ fn do_pair(peer_ip: &str, peer_port: u16, _peer_id: &str, _peer_nick: &str,
            my_id: &str, my_nick: &str, code: &str) -> (bool, String) {
     let mut stream = match TcpStream::connect((peer_ip, peer_port)) {
         Ok(s) => s,
-        Err(e) => return (false, format!("连接失败：{}", e)),
+        Err(e) => return (false, format!("连接失败 {}:{}（{}）", peer_ip, peer_port, e)),
     };
     stream.set_nodelay(true).ok();
     stream.set_read_timeout(Some(Duration::from_secs(75))).ok();

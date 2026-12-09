@@ -218,6 +218,10 @@ pub fn start(
                 if ip == Ipv4Addr::UNSPECIFIED {
                     continue;
                 }
+                // 忽略自分配地址（iOS 的 AWDL 接口常走 169.254），该地址不可路由
+                if ip.octets()[0] == 169 && ip.octets()[1] == 254 {
+                    continue;
+                }
                 {
                     let mut s = state.lock().unwrap();
                     s.peers.insert(pkt.id.clone(), Peer {
