@@ -86,6 +86,14 @@ fn remove_peer(peer_id: String) -> Result<(), String> {
     settings::save(&s)
 }
 
+/// 删除配对：只移除信任/好友记录，保留聊天记录；之后需重新输入验证码配对。
+#[tauri::command]
+fn unpair_peer(peer_id: String) -> Result<(), String> {
+    let mut s = settings::load();
+    s.peers.retain(|p| p.id != peer_id);
+    settings::save(&s)
+}
+
 #[tauri::command]
 fn trust_peer(peer_id: String, nick: String, ip: String, port: u16, trusted: bool) -> Result<(), String> {
     let mut s = settings::load();
@@ -136,12 +144,58 @@ fn peers() -> Vec<Peer> {
 fn myself() -> Option<(String, String, usize, u16)> { SELF.get().cloned() }
 
 #[tauri::command]
+/// 本机局域网 IPv4：遍历网卡取真实 LAN 地址，跳过回环、点对点隧道（VPN/代理 utun）和 169.254 链路本地地址。
+/// 不能用 UDP connect 探测出口：开了代理 TUN 时会被路由到隧道拿到 198.18.x.x 假地址。
+#[cfg(unix)]
+fn local_ip() -> String {
+    let mut best: Option<(u8, String)> = None;
+    unsafe {
+        let mut ifap: *mut libc::ifaddrs = std::ptr::null_mut();
+        if libc::getifaddrs(&mut ifap) == 0 {
+            let mut cur = ifap;
+            while !cur.is_null() {
+                let ifa = &*cur;
+                cur = ifa.ifa_next;
+                if ifa.ifa_addr.is_null() { continue; }
+                let sa = &*ifa.ifa_addr;
+                if sa.sa_family as i32 != libc::AF_INET { continue; }
+                let flags = ifa.ifa_flags as i32;
+                if flags & libc::IFF_UP == 0 || flags & libc::IFF_LOOPBACK != 0 || flags & libc::IFF_POINTOPOINT != 0 { continue; }
+                let name = std::ffi::CStr::from_ptr(ifa.ifa_name).to_string_lossy().to_string();
+                if name.starts_with("utun") || name.starts_with("ppp") || name.starts_with("ipsec")
+                    || name.starts_with("awdl") || name.starts_with("llw") || name.starts_with("gif")
+                    || name.starts_with("stf") || name.starts_with("anpi") {
+                    continue;
+                }
+                let sin = &*(ifa.ifa_addr as *const libc::sockaddr_in);
+                let ip = std::net::Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr));
+                let s = ip.to_string();
+                if s == "0.0.0.0" || s.starts_with("169.254.") || s.starts_with("127.") { continue; }
+                // 代理 TUN 常用 198.18.0.0/15 假地址段
+                if s.starts_with("198.18.") || s.starts_with("198.19.") { continue; }
+                let pri: u8 = if name == "en0" { 0 } else if name.starts_with("en") { 1 } else { 2 };
+                if best.as_ref().map_or(true, |(p, _)| pri < *p) { best = Some((pri, s)); }
+            }
+            libc::freeifaddrs(ifap);
+        }
+    }
+    if let Some((_, ip)) = best { return ip; }
+    "127.0.0.1".to_string()
+}
+
+/// Windows：没有 getifaddrs，退回 UDP connect 探测并过滤代理假地址段。
+#[cfg(not(unix))]
 fn local_ip() -> String {
     use std::net::UdpSocket;
     if let Ok(s) = UdpSocket::bind("0.0.0.0:0") {
         if s.connect("8.8.8.8:80").is_ok() {
             if let Ok(a) = s.local_addr() {
-                if let std::net::IpAddr::V4(v) = a.ip() { return v.to_string(); }
+                if let std::net::IpAddr::V4(v) = a.ip() {
+                    let ip = v.to_string();
+                    if !ip.starts_with("198.18.") && !ip.starts_with("198.19.") && !ip.starts_with("169.254.") {
+                        return ip;
+                    }
+                }
             }
         }
     }
@@ -556,21 +610,24 @@ fn touch_contact_domain(peer_id: &str) {
 fn touch_domain_history() {
     let online = peers();
     let dom = current_domain();
-    if dom.is_empty() || online.is_empty() { return; }
+    if dom.is_empty() { return; }
     let mut st = settings::load();
     let now = settings::now_ms();
+    let mut changed = false;
     for p in &online {
         let meta = st.contacts_meta.entry(p.id.clone()).or_default();
-        if meta.domain != dom { meta.domain = dom.clone(); }
+        if meta.domain != dom { meta.domain = dom.clone(); changed = true; }
         meta.last_seen = now;
+        changed = true;
     }
+    // 即使当前域没有在线设备也记录：换到新网段后域列表立即出现新域并标为「当前」
     let rec = st.domain_history.entry(dom.clone()).or_default();
-    if rec.first_seen == 0 { rec.first_seen = now; }
-    rec.last_seen = now;
+    if rec.first_seen == 0 { rec.first_seen = now; changed = true; }
+    if now > rec.last_seen + 30_000 || rec.last_seen > now { rec.last_seen = now; changed = true; }
     for p in &online {
-        if !rec.peers.contains(&p.id) { rec.peers.push(p.id.clone()); }
+        if !rec.peers.contains(&p.id) { rec.peers.push(p.id.clone()); changed = true; }
     }
-    let _ = settings::save(&st);
+    if changed { let _ = settings::save(&st); }
 }
 
 #[tauri::command]
@@ -645,6 +702,7 @@ fn domains() -> Vec<DomainView> {
             let on = online.iter().find(|x| &x.id == pid);
             let nick = on.map(|x| x.nick.clone())
                 .or_else(|| s.peers.iter().find(|p| &p.id == pid).map(|p| p.nick.clone()))
+                .or_else(|| s.contacts_meta.get(pid).map(|m| m.nick.clone()).filter(|n| !n.is_empty()))
                 .unwrap_or_else(|| {
                     if pid.len() > 10 { format!("{}…", &pid[..10]) } else { pid.clone() }
                 });
@@ -720,6 +778,7 @@ fn storage_info() -> StorageInfo {
 
     let nick_of = |id: &str| -> String {
         s.peers.iter().find(|p| p.id == id).map(|p| p.nick.clone())
+            .or_else(|| s.contacts_meta.get(id).map(|m| m.nick.clone()).filter(|n| !n.is_empty()))
             .unwrap_or_else(|| {
                 if id.len() > 10 { format!("{}…", &id[..10]) } else { id.to_string() }
             })
@@ -806,20 +865,24 @@ fn graph_data() -> serde_json::Value {
         id: s.device_id.clone(), nick: s.nick.clone(), kind: "self".into(), online: true,
     });
 
-    // 好友（已配对）
-    for p in &s.peers {
+    // 好友（已配对）：只认本机自己的信任列表
+    let trusted_ids: std::collections::HashSet<String> = s.peers.iter()
+        .filter(|p| p.trusted).map(|p| p.id.clone()).collect();
+    for p in s.peers.iter().filter(|p| p.trusted) {
         if p.id == s.device_id { continue; }
         let on = online.iter().any(|x| x.id == p.id);
-        nodes.push(GraphNode { id: p.id.clone(), nick: p.nick.clone(), kind: "peer".into(), online: on });
+        let nick = if !p.nick.is_empty() { p.nick.clone() }
+            else { s.contacts_meta.get(&p.id).map(|m| m.nick.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| p.id.clone()) };
+        nodes.push(GraphNode { id: p.id.clone(), nick, kind: "peer".into(), online: on });
         edges.push(GraphEdge {
             from: s.device_id.clone(), to: p.id.clone(),
             kind: "friend".into(), count: 0,
         });
     }
 
-    // 同域但未配对（只出现在发现列表里）
+    // 同域但未配对（只出现在发现列表或未信任的记录里）→ 浅色虚线
     for p in &online {
-        if p.id == s.device_id || s.peers.iter().any(|x| x.id == p.id) { continue; }
+        if p.id == s.device_id || trusted_ids.contains(&p.id) { continue; }
         nodes.push(GraphNode { id: p.id.clone(), nick: p.nick.clone(), kind: "online".into(), online: true });
         edges.push(GraphEdge {
             from: s.device_id.clone(), to: p.id.clone(),
@@ -827,10 +890,11 @@ fn graph_data() -> serde_json::Value {
         });
     }
 
-    // 别人之间的好友关系：来自各设备广播的好友列表
+    // 别人之间的好友关系：来自各设备广播的好友列表（涉及自己的声明忽略，自己的关系只认本机列表）
     for p in &online {
+        if p.id == s.device_id { continue; }
         for f in &p.friends {
-            if f == &p.id || f.is_empty() { continue; }
+            if f == &p.id || f.is_empty() || f == &s.device_id { continue; }
             edges.push(GraphEdge {
                 from: p.id.clone(), to: f.clone(), kind: "friend".into(), count: 0,
             });
@@ -891,6 +955,27 @@ fn clear_relay_cache() -> Result<(), String> {
     std::fs::write(p, "[]").map_err(|e| e.to_string())
 }
 
+/// 用已有数据（群成员、中继缓存、好友列表）补齐历史设备的昵称。
+fn backfill_nick_history() {
+    for g in groups::load_groups() {
+        for m in &g.members { settings::remember_peer_nick(&m.id, &m.nick); }
+    }
+    let base = settings::base_dir();
+    if let Ok(raw) = std::fs::read_to_string(base.join("relay_store.json")) {
+        if let Ok(arr) = serde_json::from_str::<Vec<serde_json::Value>>(&raw) {
+            for it in &arr {
+                settings::remember_peer_nick(
+                    it["from_id"].as_str().unwrap_or(""),
+                    it["from_nick"].as_str().unwrap_or(""),
+                );
+            }
+        }
+    }
+    for p in settings::load().peers {
+        settings::remember_peer_nick(&p.id, &p.nick);
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -899,6 +984,7 @@ pub fn run() {
             let _ = APP.set(app.handle().clone());
             // 首次启动生成长期密钥对
             let _ = crypto::load_keys();
+            backfill_nick_history();
             // 注册桌面端通知实现
             runtime::set_notify(Box::new(|peer_id, title, body| {
                 tauri_notify_impl(peer_id, title, body);
@@ -922,6 +1008,18 @@ pub fn run() {
                         }
                     }
                     std::thread::sleep(std::time::Duration::from_secs(300));
+                }
+            });
+            // 离线待发队列：收件人在线且有待发消息时每 3 秒尝试补发一次，不必等 300 秒巡检
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                loop {
+                    for p in peers() {
+                        if transfer::outbox_has(&p.id) {
+                            let _ = transfer::flush_outbox(p.id.clone(), p.ip.clone(), p.port);
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(3));
                 }
             });
             Ok(())
@@ -950,6 +1048,7 @@ pub fn run() {
             save_settings,
             set_nick,
             remove_peer,
+            unpair_peer,
             trust_peer,
             start_discovery,
             stop_discovery,

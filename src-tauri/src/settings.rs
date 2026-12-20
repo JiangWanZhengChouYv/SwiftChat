@@ -61,6 +61,9 @@ pub struct ContactMeta {
     pub domain: String,
     #[serde(default)]
     pub last_seen: u64,
+    /// 最近一次见到的昵称（离线后仍能显示名字）
+    #[serde(default)]
+    pub nick: String,
 }
 
 impl Default for Settings {
@@ -236,4 +239,17 @@ pub fn append_chat(peer_id: &str, items: Vec<serde_json::Value>) -> Result<(), S
 pub fn remove_peer(s: &mut Settings, peer_id: &str) {
     s.peers.retain(|p| p.id != peer_id);
     let _ = fs::remove_file(chat_path(peer_id));
+}
+
+/// 记住某设备最近一次对外显示的昵称（离线后域、存储、中继里仍能显示名字而不是设备 ID）。
+pub fn remember_peer_nick(id: &str, nick: &str) {
+    let n = nick.trim();
+    if id.is_empty() || n.is_empty() { return; }
+    let mut s = load();
+    if s.device_id == id { return; }
+    let changed = {
+        let meta = s.contacts_meta.entry(id.to_string()).or_default();
+        if meta.nick == n { false } else { meta.nick = n.to_string(); true }
+    };
+    if changed { let _ = save(&s); }
 }

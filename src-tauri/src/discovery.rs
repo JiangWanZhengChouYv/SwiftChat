@@ -33,6 +33,9 @@ pub struct Peer {
     /// 对方的好友 id 列表（用于画关系图）
     #[serde(default)]
     pub friends: Vec<String>,
+    /// 对方当前为哪些设备代收着中继密文（中继者声明）
+    #[serde(default)]
+    pub relays: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,6 +51,9 @@ pub struct Packet {
     /// 对方的好友 id 列表（用于画关系图）
     #[serde(default)]
     pub friends: Vec<String>,
+    /// 对方当前为哪些设备代收着中继密文（中继者声明）
+    #[serde(default)]
+    pub relays: Vec<String>,
 }
 
 /// 检查某端口是否被占用（尝试独占绑定）。
@@ -88,6 +94,7 @@ pub struct DiscoveryState {
 /// 返回 (共享状态, 关闭句柄)。
 /// 枚举本机各网卡的广播地址。
 /// iOS 上 255.255.255.255 会返回 No route to host，必须用子网广播地址。
+#[cfg(unix)]
 fn local_broadcasts() -> Vec<String> {
     let mut out: Vec<String> = vec!["127.0.0.1".to_string()];
     unsafe {
@@ -117,6 +124,12 @@ fn local_broadcasts() -> Vec<String> {
     out
 }
 
+/// Windows 没有 getifaddrs：有限广播地址 + 回环即可覆盖同机多实例与同局域网。
+#[cfg(not(unix))]
+fn local_broadcasts() -> Vec<String> {
+    vec!["255.255.255.255".to_string(), "127.0.0.1".to_string()]
+}
+
 pub fn start(
     id: String,
     nick: String,
@@ -144,6 +157,7 @@ pub fn start(
             port,
             rank,
             friends: Vec::new(),
+            relays: Vec::new(),
         };
         std::thread::spawn(move || {
             // 目标端口：10 组首端口 + 自己的端口，覆盖同机多实例与不同组的情况
@@ -153,6 +167,7 @@ pub fn start(
                 // 广播前刷新好友列表，让同域设备能拼出全局关系
                 let mut pkt = hello.clone();
                 pkt.friends = crate::settings::load().peers.iter().map(|p| p.id.clone()).collect();
+                pkt.relays = crate::transfer::relay_targets();
                 let bytes = serde_json::to_vec(&pkt).unwrap_or_default();
                 let mut errs = 0;
                 let mut last = String::new();
@@ -222,17 +237,40 @@ pub fn start(
                 if ip.octets()[0] == 169 && ip.octets()[1] == 254 {
                     continue;
                 }
-                {
+                let (is_new, relays_changed, nick_changed) = {
                     let mut s = state.lock().unwrap();
+                    let prev = s.peers.get(&pkt.id);
+                    let is_new = prev.is_none();
+                    let relays_changed = prev.map_or(true, |p| p.relays != pkt.relays);
+                    let nick_changed = prev.map_or(true, |p| p.nick != pkt.nick);
+                    // 同机多实例会同时从局域网地址和 127.0.0.1 广播：优先保留非回环地址，避免 IP 来回跳
+                    let stable_ip = if ip.is_loopback() {
+                        match prev {
+                            Some(p) if !p.ip.is_empty() && p.ip != "127.0.0.1" => p.ip.clone(),
+                            _ => ip.to_string(),
+                        }
+                    } else {
+                        ip.to_string()
+                    };
                     s.peers.insert(pkt.id.clone(), Peer {
                         id: pkt.id.clone(),
                         nick: pkt.nick.clone(),
-                        ip: ip.to_string(),
+                        ip: stable_ip,
                         port: pkt.port,
                         seen: now_ms(),
                         rank: pkt.rank,
                         friends: pkt.friends.clone(),
+                        relays: pkt.relays.clone(),
                     });
+                    (is_new, relays_changed, nick_changed)
+                };
+                // 记住对方昵称，离线后域/存储/中继仍能显示名字
+                if is_new || nick_changed {
+                    crate::settings::remember_peer_nick(&pkt.id, &pkt.nick);
+                }
+                // 新设备上线或中继声明变化：立即更新中继者名单，必要时定向拉取
+                if is_new || relays_changed {
+                    crate::transfer::on_peer_online(&pkt.id, &pkt.relays, is_new);
                 }
                 // 收到 HELLO 就回一个 HERE（避免互相刷屏：限频 500ms）
                 if pkt.k == MSG_HELLO && last_hello.elapsed() > Duration::from_millis(500) {
@@ -245,6 +283,7 @@ pub fn start(
                         port,
                         rank,
                         friends: crate::settings::load().peers.iter().map(|p| p.id.clone()).collect(),
+                        relays: crate::transfer::relay_targets(),
                     };
                     if let Ok(b) = serde_json::to_vec(&here) {
                         let _ = sock.send_to(&b, SocketAddr::new(IpAddr::V4(ip), pkt.port));

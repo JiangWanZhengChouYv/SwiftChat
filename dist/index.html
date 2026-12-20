@@ -1037,10 +1037,19 @@ async function syncHistory(){
 
 function showCtx(x,y,c){
   const m=$('ctxMenu');
-  m.innerHTML='<button id="ctxDel" class="danger">删除会话</button>';
+  m.innerHTML='<button id="ctxUnpair">删除配对</button><button id="ctxDel" class="danger">删除会话</button>';
   m.style.left=Math.min(x,innerWidth-160)+'px';
-  m.style.top=Math.min(y,innerHeight-60)+'px';
+  m.style.top=Math.min(y,innerHeight-100)+'px';
   m.hidden=false;
+  $('ctxUnpair').onclick=async()=>{
+    m.hidden=true;
+    try{
+      await inv('unpair_peer',{peerId:c.peer_id});
+      if(S.activePeer&&S.activePeer.id===c.peer_id) closeChat();
+      await refreshAll();
+      toast('已删除配对，聊天记录已保留');
+    }catch(e){ toast('操作失败',true); }
+  };
   $('ctxDel').onclick=async()=>{
     m.hidden=true;
     try{
@@ -1588,6 +1597,36 @@ async function renderContacts(){
       if(e.target.classList.contains('del')) return;
       if(e.target.classList.contains('domainTag')) return;
       openChat({id:c.id,nick:c.nick,ip:c.ip,port:c.port,trusted:true});
+    };
+    el.oncontextmenu=e=>{
+      e.preventDefault();
+      const m=$('ctxMenu');
+      m.innerHTML='<button id="ctxUnpair">删除配对</button><button id="ctxDel" class="danger">删除联系人</button>';
+      m.style.left=Math.min(e.clientX,innerWidth-160)+'px';
+      m.style.top=Math.min(e.clientY,innerHeight-100)+'px';
+      m.hidden=false;
+      $('ctxUnpair').onclick=async()=>{
+        m.hidden=true;
+        try{
+          await inv('unpair_peer',{peerId:c.id});
+          delete S.unread[c.id];
+          if(S.activePeer&&S.activePeer.id===c.id) closeChat();
+          await refreshAll();
+          renderContacts();
+          toast('已删除配对，聊天记录已保留');
+        }catch(e){ toast('操作失败',true); }
+      };
+      $('ctxDel').onclick=async()=>{
+        m.hidden=true;
+        try{
+          await inv('remove_peer',{peerId:c.id});
+          delete S.unread[c.id];
+          if(S.activePeer&&S.activePeer.id===c.id) closeChat();
+          await refreshAll();
+          renderContacts();
+          toast('已删除联系人');
+        }catch(e){ toast('删除失败',true); }
+      };
     };
     el.querySelector('.domainTag')?.addEventListener('click',ev=>{
       ev.stopPropagation();
