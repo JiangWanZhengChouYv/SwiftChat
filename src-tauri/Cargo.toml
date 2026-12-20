@@ -1,6 +1,6 @@
 [package]
 name = "swiftchat"
-version = "0.4.0"
+version = "0.4.1"
 description = "SwiftChat - 局域网即时通讯"
 authors = ["SwiftChat"]
 edition = "2021"
