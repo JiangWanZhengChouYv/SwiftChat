@@ -244,6 +244,9 @@ body{
 .notifBar .permBtn{border-color:#b8d0e8;color:#26557f}
 .notifBar .permBtn:hover{background:#f7fbff}
 .notifBar .permClose{color:#7fa3c4}
+.firewallBar{background:#fff1ed;border-bottom-color:#f2d0c8;color:#8b3e2d}
+.firewallBar .permBtn{border-color:#e5b7aa;color:#813d2e}
+.firewallBar code{font-size:11px}
 
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:grid;place-items:center;z-index:60;padding:20px}
 .sheet{background:#fff;border-radius:8px;width:100%;max-width:420px;box-shadow:0 16px 48px rgba(0,0,0,.2);overflow:hidden}
@@ -393,6 +396,12 @@ body{
           <path d="M6 6l12 12M18 6L6 18"/>
         </svg>
       </button>
+    </div>
+
+    <div class="permBar firewallBar" id="firewallBar" hidden>
+      <div class="permText"><b>无法连接到这台 Windows 设备？</b> 请在 Windows 防火墙允许 SwiftChat 通过「专用网络」。UDP 发现正常但配对超时，通常是 TCP 入站端口被拦截。</div>
+      <button class="permBtn" id="firewallCopy">复制放行命令</button>
+      <button class="permClose" id="firewallClose" aria-label="关闭">×</button>
     </div>
 
     <section id="domainView" hidden style="flex:1;min-width:0;background:#fff;display:flex;flex-direction:column">
@@ -1781,6 +1790,19 @@ $('permClose').onclick=()=>{
   localStorage.setItem('sc.permHintDismissed','1');
 };
 
+async function maybeShowFirewallHint(){
+  let os=''; try{ os=await inv('platform'); }catch(e){}
+  if(os!=='windows' || localStorage.getItem('sc.firewallHintDismissed')==='1') return;
+  // 等发现列表稳定，只有发现到设备后提示，避免首次启动无端展示。
+  setTimeout(()=>{ if(S.online.length>0) $('firewallBar').hidden=false; },12000);
+}
+$('firewallCopy').onclick=async()=>{
+  const cmd='New-NetFirewallRule -DisplayName "SwiftChat LAN TCP '+S.port+'" -Direction Inbound -Protocol TCP -LocalPort '+S.port+' -Action Allow -Profile Private';
+  try{ await navigator.clipboard.writeText(cmd); toast('已复制。请用管理员 PowerShell 执行'); }
+  catch(e){ toast('复制失败，请在 Windows 防火墙中允许 SwiftChat 专用网络',true); }
+};
+$('firewallClose').onclick=()=>{ $('firewallBar').hidden=true; localStorage.setItem('sc.firewallHintDismissed','1'); };
+
 let booted=false;
 window.addEventListener('error',e=>{
   try{ inv('log_error',{msg:(e.message||'')+' @'+(e.filename||'')+':'+(e.lineno||'')}); }catch(_){}
@@ -1831,6 +1853,7 @@ async function boot(){
 
   maybeShowPermHint();
   maybeShowNotifHint();
+  maybeShowFirewallHint();
 
   /* 窗口重新显示时立即刷新（后台期间定时器会被系统节流） */
   window.addEventListener('focus', ()=>{
