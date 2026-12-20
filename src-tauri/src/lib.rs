@@ -143,11 +143,14 @@ fn peers() -> Vec<Peer> {
 #[tauri::command]
 fn myself() -> Option<(String, String, usize, u16)> { SELF.get().cloned() }
 
+/// 本机局域网 IPv4。
 #[tauri::command]
-/// 本机局域网 IPv4：遍历网卡取真实 LAN 地址，跳过回环、点对点隧道（VPN/代理 utun）和 169.254 链路本地地址。
+fn local_ip() -> String { local_ip_impl() }
+
+/// 遍历网卡取真实 LAN 地址，跳过回环、点对点隧道（VPN/代理 utun）和 169.254 链路本地地址。
 /// 不能用 UDP connect 探测出口：开了代理 TUN 时会被路由到隧道拿到 198.18.x.x 假地址。
 #[cfg(unix)]
-fn local_ip() -> String {
+fn local_ip_impl() -> String {
     let mut best: Option<(u8, String)> = None;
     unsafe {
         let mut ifap: *mut libc::ifaddrs = std::ptr::null_mut();
@@ -185,7 +188,7 @@ fn local_ip() -> String {
 
 /// Windows：没有 getifaddrs，退回 UDP connect 探测并过滤代理假地址段。
 #[cfg(not(unix))]
-fn local_ip() -> String {
+fn local_ip_impl() -> String {
     use std::net::UdpSocket;
     if let Ok(s) = UdpSocket::bind("0.0.0.0:0") {
         if s.connect("8.8.8.8:80").is_ok() {
