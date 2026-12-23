@@ -476,8 +476,16 @@ fn request_notification(app: tauri::AppHandle) -> Result<bool, String> {
 
 // ==================== 群组命令 ====================
 
+#[derive(Serialize)]
+struct GroupSummary {
+    #[serde(flatten)]
+    group: groups::Group,
+    last_text: String,
+    last_ts: u64,
+}
+
 #[tauri::command]
-fn group_list() -> Vec<groups::Group> {
+async fn group_list() -> Vec<GroupSummary> {
     let mut list = groups::load_groups();
     let my_id = settings::load().device_id;
     let mut changed = false;
@@ -489,7 +497,13 @@ fn group_list() -> Vec<groups::Group> {
         }
     }
     if changed { let _ = groups::save_groups(&list); }
-    list
+    let rows = settings::summaries(&list.iter().map(|g| g.id.as_str()).collect::<Vec<_>>());
+    list.into_iter().enumerate().map(|(i, group)| {
+        let last = rows.get(i).and_then(Option::as_ref);
+        let last_text = last.and_then(|m| m["text"].as_str()).unwrap_or_default().to_owned();
+        let last_ts = last.and_then(|m| m["ts"].as_u64()).unwrap_or(group.created_at);
+        GroupSummary { group, last_text, last_ts }
+    }).collect()
 }
 
 #[tauri::command]
@@ -525,8 +539,9 @@ async fn group_add_member(group_id: String, id: String, nick: String, ip: String
 }
 
 #[tauri::command]
-fn group_send(group_id: String, text: String) -> Result<(), String> {
-    transfer::send_group_msg(group_id, text)
+async fn group_send(group_id: String, text: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || transfer::send_group_msg(group_id, text))
+        .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -794,10 +809,14 @@ async fn storage_info() -> StorageInfo {
     let mut total = 0u64;
 
     let nick_of = |id: &str| -> String {
-        s.peers.iter().find(|p| p.id == id).map(|p| p.nick.clone())
-            .or_else(|| s.contacts_meta.get(id).map(|m| m.nick.clone()).filter(|n| !n.is_empty()))
+        let peer = s.peers.iter().find(|p| p.id == id);
+        [peer.map(|p| p.nick.as_str()), s.contacts_meta.get(id).map(|m| m.nick.as_str())]
+            .into_iter().flatten()
+            .find(|&name| !name.is_empty() && name != id && !(name.starts_with("dev-") && id.starts_with(name)))
+            .map(str::to_owned)
             .unwrap_or_else(|| {
-                if id.len() > 10 { format!("{}…", &id[..10]) } else { id.to_string() }
+                let suffix = id.chars().skip(id.chars().count().saturating_sub(4)).collect::<String>();
+                format!("未知设备 {suffix}")
             })
     };
 
@@ -807,8 +826,7 @@ async fn storage_info() -> StorageInfo {
                 ("group".to_string(), g.name.clone(),
                  format!("群聊 · {} 人", g.members.len()))
             } else {
-                ("dm".to_string(), nick_of(&id),
-                 format!("私聊 · {}", &id[..id.len().min(12)]))
+                ("dm".to_string(), nick_of(&id), "私聊".to_string())
             };
             total += size;
             items.push(StorageItem { kind, id, name, size, count, detail });

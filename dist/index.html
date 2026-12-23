@@ -264,6 +264,13 @@ body{
 .sheet .ft button.primary{color:var(--accent);font-weight:600}
 .sheet .ft button.danger{color:var(--red)}
 .sheet .ft button+button{border-left:1px solid var(--line)}
+#patternControl{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:0 18px 8px}
+#patternControl p{flex-basis:100%;text-align:center;margin:0 0 6px;color:#555;font-size:13px}
+#patternControl button{appearance:none;border:1px solid transparent;border-radius:12px;background:#f1f5fa;width:44px;height:44px;padding:0;font-size:23px;line-height:1;cursor:pointer}
+#patternControl button:hover{background:#e3f1ff}
+#patternControl button[aria-pressed=true]{background:#dceeff;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#patternControl .stopDiscovery{flex-basis:100%;height:30px;background:transparent;color:var(--accent);font-size:13px}
+#patternControl .stopDiscovery:hover{text-decoration:underline}
 
 .field{margin-bottom:14px}
 .field:last-child{margin-bottom:0}
@@ -685,7 +692,7 @@ function renderConvs(){
   const box=$('convList');
   const items=[
     ...S.convs.map(c=>({kind:'dm',id:c.peer_id,nick:c.nick,last:c.last_text,ts:c.last_ts})),
-    ...S.groups.map(g=>({kind:'group',id:g.id,nick:g.name,last:'',ts:g.created_at}))
+    ...S.groups.map(g=>({kind:'group',id:g.id,nick:g.name,last:g.last_text,ts:g.last_ts||g.created_at}))
   ];
   if(!items.length){
     box.innerHTML='<div class="sideEmpty">还没有会话<br>点下方「发现设备」或「新建群聊」开始</div>';
@@ -962,7 +969,7 @@ async function refreshAll(){
       }
     }catch(e){}
   }
-  renderConvs();
+  await loadGroups();
 }
 
 let groupTick=0;
@@ -1023,7 +1030,9 @@ async function refreshFeed(){
           if(document.hasFocus()) showMsgPop(m.peer_id, null, m.text);
         }
       }
-      await refreshAll();
+      await loadGroups();
+      S.convs=(await inv('conversations'))||[];
+      renderConvs();
     }
     if(S.activePeer) await syncHistory();
     if(S.activeGroup) await syncGroupHistory();
@@ -1135,6 +1144,8 @@ async function openGroup(gid){
   try{
     const n=await inv('group_sync',{groupId:gid});
     if(n>0){
+      await loadGroups();
+      if(S.activeGroup?.id!==gid) return;
       S.groupMsgs=await inv('group_history',{groupId:gid});
       renderGroupMsgs();
     }
@@ -1190,10 +1201,10 @@ async function doSendGroup(){
   if(!text||!S.activeGroup) return;
   $('msgInput').value=''; $('msgInput').style.height='38px';
   try{
-    await inv('group_send',{groupId:S.activeGroup.id,text});
-    setTimeout(async()=>{
-      try{ S.groupMsgs=await inv('group_history',{groupId:S.activeGroup.id}); renderGroupMsgs(); }catch(e){}
-    },250);
+    const groupId=S.activeGroup.id;
+    await inv('group_send',{groupId,text});
+    await loadGroups();
+    if(S.activeGroup?.id===groupId) await syncGroupHistory();
   }catch(e){ toast(String(e).replace(/^Error:\s*/,''),true); }
 }
 
@@ -1757,19 +1768,22 @@ $('btnDiscover').onclick=()=>{
     box.innerHTML='<p>双方选择相同图案以发现新好友</p>';
     for(let n=1;n<=6;n++){
       const b=document.createElement('button'); b.textContent=['🍎','🌙','🌵','🐳','🚲','⭐'][n-1];
+      b.setAttribute('aria-pressed','false');
       b.onclick=async()=>{
         const pattern=String(n);
         await inv('identity_pattern',{pattern});
         await pollPeers();
-        box.querySelectorAll('button').forEach(x=>x.style.background='');
-        b.style.background='#99caff';
+        selectDiscoveryPattern(b);
       }; box.appendChild(b);
     }
-    const stop=document.createElement('button'); stop.textContent='停止发现';
-    stop.onclick=async()=>{await inv('identity_pattern',{pattern:''}); await pollPeers(); box.querySelectorAll('button').forEach(x=>x.style.background='');}; box.appendChild(stop);
+    const stop=document.createElement('button'); stop.textContent='停止发现'; stop.className='stopDiscovery';
+    stop.onclick=async()=>{await inv('identity_pattern',{pattern:''}); selectDiscoveryPattern(); await pollPeers();}; box.appendChild(stop);
   }
   renderDevices(); $('discoverModal').hidden=false; };
-$('discoverClose').onclick=()=>{ $('discoverModal').hidden=true; inv('identity_pattern',{pattern:''}).then(pollPeers).catch(()=>{}); const box=$('patternControl');if(box)box.querySelectorAll('button').forEach(b=>b.style.background=''); };
+function selectDiscoveryPattern(selected){
+  $('patternControl').querySelectorAll('[aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',String(b===selected)));
+}
+$('discoverClose').onclick=()=>{ $('discoverModal').hidden=true; inv('identity_pattern',{pattern:''}).then(pollPeers).catch(()=>{}); selectDiscoveryPattern(); };
 $('btnBack').onclick=closeChat;
 $('chatName').onclick=()=>{ if(S.activeGroup) openMembers(); };
 $('btnChatAdd').onclick=()=>{ if(S.activeGroup) openInvite(); };

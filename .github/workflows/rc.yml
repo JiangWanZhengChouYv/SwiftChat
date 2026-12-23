@@ -1,0 +1,87 @@
+name: Release Candidate
+on:
+  push:
+    tags: ['[0-9]*-rc*']
+permissions:
+  contents: read
+concurrency:
+  group: rc-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - run: cargo test --locked --lib --manifest-path src-tauri/Cargo.toml --release
+      - run: npx tauri build --bundles nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+  macos:
+    if: github.ref_type == 'tag'
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: swiftchat-macos
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native SwiftChat
+        run: |
+          set -euo pipefail
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -project SwiftChatMac.xcodeproj -scheme SwiftChat -configuration Release -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+          mkdir staging
+          ditto build/Build/Products/Release/SwiftChat.app staging/SwiftChat.app
+          codesign --force --deep --sign - staging/SwiftChat.app
+          codesign --verify --deep --strict staging/SwiftChat.app
+          ln -s /Applications staging/Applications
+          hdiutil create -volname SwiftChat -srcfolder staging -format UDZO mac.dmg
+          hdiutil verify mac.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: swiftchat-macos/mac.dmg
+          if-no-files-found: error
+  prerelease:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - name: Publish prerelease only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?-rc[0-9]*$ ]]
+          cd packages
+          win="SwiftChat-Windows-$tag-x64-setup.exe"
+          mac="SwiftChat-Mac-$tag-arm64.dmg"
+          sums="SwiftChat-$tag-SHA256.txt"
+          mv windows/*.exe "$win"
+          mv macos/mac.dmg "$mac"
+          sha256sum "$win" "$mac" > "$sums"
+          notes="../.github/rc-notes/$tag.md"
+          args=(--generate-notes)
+          if [[ -s "$notes" ]]; then args=(--notes-file "$notes"); fi
+          gh release create "$tag" --verify-tag --prerelease --latest=false --title "SwiftChat 闪聊 $tag" "${args[@]}" "$win" "$mac" "$sums"

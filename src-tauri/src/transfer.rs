@@ -375,8 +375,8 @@ fn handle_incoming(socket: TcpStream) {
                 let my_id = shared().lock().map(|g| g.device_id.clone()).unwrap_or_default();
                 if let Some(grp) = crate::groups::get(&gid) {
                     for m in grp.members.iter().filter(|m| m.id != from_id && m.id != my_id) {
-                        if m.ip.is_empty() || m.port == 0 { continue; }
-                        let _ = forward_group_msg(&m.id, &m.ip, m.port, &gid, &msg_id, &from_id, &from_nick, &text, ts, &grp.members);
+                        let (ip, port) = fresh_addr(&m.id, &m.ip, m.port);
+                        let _ = forward_group_msg(&m.id, &ip, port, &gid, &msg_id, &from_id, &from_nick, &text, ts, &grp.members);
                     }
                 }
                 let gname = crate::groups::get(&gid).map(|g| g.name).unwrap_or_else(|| "群聊".into());
@@ -652,8 +652,8 @@ pub fn send_group_msg(group_id: String, text: String) -> Result<(), String> {
 
     // 泛洪：发给所有其他成员，失败的忽略（离线成员靠上线同步补齐）
     for m in grp.members.iter().filter(|m| m.id != my_id) {
-        if m.ip.is_empty() || m.port == 0 { continue; }
-        let _ = forward_group_msg(&m.id, &m.ip, m.port, &group_id, &msg_id, &my_id, &my_nick, &text, ts, &grp.members);
+        let (ip, port) = fresh_addr(&m.id, &m.ip, m.port);
+        let _ = forward_group_msg(&m.id, &ip, port, &group_id, &msg_id, &my_id, &my_nick, &text, ts, &grp.members);
     }
     Ok(())
 }
@@ -701,7 +701,6 @@ pub fn sync_group(group_id: String) -> Result<usize, String> {
     };
     let mut total = 0usize;
     for m in grp.members.iter().filter(|m| m.id != my_id) {
-        if m.ip.is_empty() || m.port == 0 { continue; }
         // 优先用发现到的最新地址，换网络后 IP 会变
         let (ip, port) = fresh_addr(&m.id, &m.ip, m.port);
         if ip.is_empty() || port == 0 { continue; }
@@ -762,8 +761,8 @@ pub fn broadcast_members(group_id: String) -> Result<(), String> {
         (g.device_id.clone(), g.nick.clone())
     };
     for m in grp.members.iter().filter(|m| m.id != my_id) {
-        if m.ip.is_empty() || m.port == 0 { continue; }
-        let _ = push_members(&m.id, &m.ip, m.port, &group_id, &my_id, &my_nick, &grp.members);
+        let (ip, port) = fresh_addr(&m.id, &m.ip, m.port);
+        let _ = push_members(&m.id, &ip, port, &group_id, &my_id, &my_nick, &grp.members);
     }
     Ok(())
 }
