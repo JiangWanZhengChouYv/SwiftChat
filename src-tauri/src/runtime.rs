@@ -34,6 +34,15 @@ pub fn peers() -> Vec<Peer> {
     }
 }
 
+/// 好友和当前图案匹配的陌生设备。内部中继使用完整发现表。
+pub fn visible_peers() -> Vec<Peer> {
+    let tag = crate::crypto::pattern_tag();
+    let friends: std::collections::HashSet<_> = crate::settings::load().peers.into_iter()
+        .filter(|peer| peer.trusted).map(|peer| peer.id).collect();
+    peers().into_iter().filter(|peer| friends.contains(&peer.id)
+        || (peer.v == 2 && !tag.is_empty() && peer.pattern_tag == tag)).collect()
+}
+
 /// (id, ip, port)，供同步与中继使用。
 pub fn peers_for_sync() -> Vec<(String, String, u16)> {
     peers().into_iter().map(|p| (p.id, p.ip, p.port)).collect()

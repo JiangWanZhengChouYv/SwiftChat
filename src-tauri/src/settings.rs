@@ -195,50 +195,13 @@ pub fn upsert_peer(s: &mut Settings, peer: PeerRecord) {
     }
 }
 
-fn chat_path(peer_id: &str) -> PathBuf {
-    base_dir().join("chats").join(format!("{}.json", peer_id))
-}
-
-pub fn load_chat(peer_id: &str) -> Vec<serde_json::Value> {
-    fs::read_to_string(chat_path(peer_id))
-        .ok()
-        .and_then(|v| serde_json::from_str(&v).ok())
-        .unwrap_or_default()
-}
-
-pub fn append_chat(peer_id: &str, items: Vec<serde_json::Value>) -> Result<(), String> {
-    let mut all = load_chat(peer_id);
-    // 按 msg_id（群消息）或 id（本地消息）去重，避免重复同步产生副本
-    for it in items {
-        let key = it["msg_id"].as_str().filter(|s| !s.is_empty())
-            .or_else(|| it["id"].as_str())
-            .unwrap_or("")
-            .to_string();
-        if !key.is_empty() {
-            let exists = all.iter().any(|m| {
-                let k = m["msg_id"].as_str().filter(|s| !s.is_empty())
-                    .or_else(|| m["id"].as_str())
-                    .unwrap_or("");
-                k == key
-            });
-            if exists { continue; }
-        }
-        all.push(it);
-    }
-    // 每会话最多保留 1000 条，超出丢弃最旧的
-    const MAX_HISTORY: usize = 1000;
-    if all.len() > MAX_HISTORY {
-        let drop_n = all.len() - MAX_HISTORY;
-        all.drain(0..drop_n);
-    }
-    let p = chat_path(peer_id);
-    if let Some(dir) = p.parent() { fs::create_dir_all(dir).map_err(|e| e.to_string())?; }
-    fs::write(&p, serde_json::to_string(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
-}
+#[path="history.rs"]
+mod history;
+pub use history::*;
 
 pub fn remove_peer(s: &mut Settings, peer_id: &str) {
     s.peers.retain(|p| p.id != peer_id);
-    let _ = fs::remove_file(chat_path(peer_id));
+    let _ = clear_chat(peer_id);
 }
 
 /// 记住某设备最近一次对外显示的昵称（离线后域、存储、中继里仍能显示名字而不是设备 ID）。

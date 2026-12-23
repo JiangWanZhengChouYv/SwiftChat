@@ -23,6 +23,12 @@ pub fn now_ms() -> u64 {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Peer {
     pub id: String,
+    #[serde(default)]
+    pub v: u8,
+    #[serde(default)]
+    pub fingerprint: String,
+    #[serde(default, skip_serializing)]
+    pub pattern_tag: String,
     pub nick: String,
     pub ip: String,
     pub port: u16,
@@ -43,6 +49,12 @@ pub struct Packet {
     pub m: String,
     pub k: u8,
     pub id: String,
+    #[serde(default)]
+    pub v: u8,
+    #[serde(default)]
+    pub fingerprint: String,
+    #[serde(default)]
+    pub pattern_tag: String,
     pub nick: String,
     pub port: u16,
     /// 加入序号，最小者为域管理员
@@ -153,6 +165,9 @@ pub fn start(
             m: MAGIC.to_string(),
             k: MSG_HELLO,
             id: id.clone(),
+            v: 2,
+            fingerprint: crate::crypto::fingerprint(""),
+            pattern_tag: String::new(),
             nick: nick.clone(),
             port,
             rank,
@@ -166,7 +181,8 @@ pub fn start(
             while !stop.load(Ordering::Relaxed) {
                 // 广播前刷新好友列表，让同域设备能拼出全局关系
                 let mut pkt = hello.clone();
-                pkt.friends = crate::settings::load().peers.iter().map(|p| p.id.clone()).collect();
+                pkt.pattern_tag = crate::crypto::pattern_tag();
+                // Friend relationships stay local.
                 pkt.relays = crate::transfer::relay_targets();
                 let bytes = serde_json::to_vec(&pkt).unwrap_or_default();
                 let mut errs = 0;
@@ -237,6 +253,14 @@ pub fn start(
                 if ip.octets()[0] == 169 && ip.octets()[1] == 254 {
                     continue;
                 }
+                if pkt.id.is_empty() || pkt.port == 0 { continue; }
+                let tag = crate::crypto::pattern_tag();
+                let visible = crate::crypto::known(&pkt.id)
+                    || (pkt.v == 2 && !tag.is_empty() && tag == pkt.pattern_tag);
+                let relay_for_me = pkt.v == 2 && pkt.relays.contains(&id);
+                let previous = crate::crypto::status(&pkt.id);
+                crate::crypto::observe(&pkt.id, if pkt.v == 2 { &pkt.fingerprint } else { "" });
+                let became_verified = previous != "verified" && crate::crypto::status(&pkt.id) == "verified";
                 let (is_new, relays_changed, nick_changed) = {
                     let mut s = state.lock().unwrap();
                     let prev = s.peers.get(&pkt.id);
@@ -254,6 +278,9 @@ pub fn start(
                     };
                     s.peers.insert(pkt.id.clone(), Peer {
                         id: pkt.id.clone(),
+                        v: pkt.v,
+                        fingerprint: pkt.fingerprint.clone(),
+                        pattern_tag: pkt.pattern_tag.clone(),
                         nick: pkt.nick.clone(),
                         ip: stable_ip,
                         port: pkt.port,
@@ -265,12 +292,12 @@ pub fn start(
                     (is_new, relays_changed, nick_changed)
                 };
                 // 记住对方昵称，离线后域/存储/中继仍能显示名字
-                if is_new || nick_changed {
+                if visible && (is_new || nick_changed) {
                     crate::settings::remember_peer_nick(&pkt.id, &pkt.nick);
                 }
                 // 新设备上线或中继声明变化：立即更新中继者名单，必要时定向拉取
-                if is_new || relays_changed {
-                    crate::transfer::on_peer_online(&pkt.id, &pkt.relays, is_new);
+                if (visible || relay_for_me) && (is_new || relays_changed || became_verified) {
+                    crate::transfer::on_peer_online(&pkt.id, &pkt.relays, is_new || became_verified);
                 }
                 // 收到 HELLO 就回一个 HERE（避免互相刷屏：限频 500ms）
                 if pkt.k == MSG_HELLO && last_hello.elapsed() > Duration::from_millis(500) {
@@ -279,10 +306,13 @@ pub fn start(
                         m: MAGIC.to_string(),
                         k: MSG_HERE,
                         id: id.clone(),
+                        v: 2,
+                        fingerprint: crate::crypto::fingerprint(""),
+                        pattern_tag: crate::crypto::pattern_tag(),
                         nick: nick.clone(),
                         port,
                         rank,
-                        friends: crate::settings::load().peers.iter().map(|p| p.id.clone()).collect(),
+                        friends: Vec::new(),
                         relays: crate::transfer::relay_targets(),
                     };
                     if let Ok(b) = serde_json::to_vec(&here) {

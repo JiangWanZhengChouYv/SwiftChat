@@ -1,4 +1,5 @@
 mod config;
+mod diagnostics;
 mod crypto;
 mod runtime;
 mod discovery;
@@ -104,6 +105,13 @@ fn trust_peer(peer_id: String, nick: String, ip: String, port: u16, trusted: boo
 }
 
 #[tauri::command]
+fn identity_pattern(pattern: String) { crypto::set_pattern(pattern); }
+#[tauri::command]
+fn identity_status(id: String) -> String { crypto::status(&id) }
+#[tauri::command]
+fn identity_fingerprint(id: String) -> String { crypto::fingerprint(&id) }
+
+#[tauri::command]
 async fn start_discovery(id: String, nick: String, group: usize, port: u16, interval_ms: Option<u64>) -> Result<(), String> {
     // 幂等：相同配置已启动则直接返回，避免重复调用停掉广播线程
     if let Some((_, _, g, p)) = SELF.get() {
@@ -130,18 +138,23 @@ fn stop_discovery() -> Result<(), String> {
 
 #[tauri::command]
 fn peers() -> Vec<Peer> {
-    let mut out = Vec::new();
-    if let Some(s) = DISCOVERY.get() {
-        if let Ok(state) = s.lock() {
-            out = state.peers.values().cloned().collect();
-        }
-    }
+    let mut out = runtime::visible_peers();
     out.sort_by(|a, b| b.seen.cmp(&a.seen));
     out
 }
 
 #[tauri::command]
 fn myself() -> Option<(String, String, usize, u16)> { SELF.get().cloned() }
+
+#[tauri::command]
+fn about_documents() -> [&'static str; 4] {
+    [
+        include_str!("../../LICENSE.zh-CN.md"),
+        include_str!("../../LICENSE"),
+        include_str!("../../PRIVACY.md"),
+        include_str!("../../THIRD_PARTY_NOTICES.md"),
+    ]
+}
 
 /// 本机局域网 IPv4。
 #[tauri::command]
@@ -227,9 +240,10 @@ async fn pair_request(peer_ip: String, peer_port: u16, peer_id: String, peer_nic
 }
 
 #[tauri::command]
-fn send_files(peer_ip: String, peer_port: u16, peer_id: String, peer_nick: String,
+async fn send_files(peer_ip: String, peer_port: u16, peer_id: String, peer_nick: String,
               paths: Vec<String>, text: Option<String>) -> Result<(), String> {
-    transfer::send(peer_ip, peer_port, peer_id, peer_nick, paths, text)
+    tokio::task::spawn_blocking(move || transfer::send(peer_ip, peer_port, peer_id, peer_nick, paths, text))
+        .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -282,8 +296,8 @@ fn take_inbox() -> Vec<transfer::ChatMsg> {
 }
 
 #[tauri::command]
-fn chat_history(peer_id: String) -> Vec<serde_json::Value> {
-    settings::load_chat(&peer_id)
+async fn chat_history(peer_id: String, before: Option<i64>, limit: Option<usize>) -> Vec<serde_json::Value> {
+    settings::chat_page(&peer_id, before, limit.unwrap_or(50))
 }
 
 #[tauri::command]
@@ -324,11 +338,11 @@ struct Conv {
 }
 
 #[tauri::command]
-fn conversations() -> Vec<Conv> {
+async fn conversations() -> Vec<Conv> {
     let s = settings::load();
-    let mut out: Vec<Conv> = s.peers.iter().map(|p| {
-        let hist = settings::load_chat(&p.id);
-        let last = hist.last();
+    let last_rows = settings::summaries(&s.peers.iter().map(|p| p.id.as_str()).collect::<Vec<_>>());
+    let mut out: Vec<Conv> = s.peers.iter().enumerate().map(|(i,p)| {
+        let last = last_rows.get(i).and_then(Option::as_ref);
         let (text, ts, kind) = match last {
             Some(m) => {
                 let k = m["type"].as_str().unwrap_or("msg").to_string();
@@ -491,7 +505,7 @@ async fn group_invite(group_id: String, peer_ip: String, peer_port: u16, peer_id
     -> Result<bool, String>
 {
     let r = tokio::task::spawn_blocking(move || {
-        transfer::invite_to_group(group_id, peer_ip, peer_port)
+        transfer::invite_to_group(group_id, peer_ip, peer_port, peer_id)
     }).await.map_err(|e| e.to_string())??;
     if r["ok"].as_bool().unwrap_or(false) {
         // 邀请成功，把对方记入成员
@@ -523,8 +537,8 @@ async fn group_sync(group_id: String) -> Result<usize, String> {
 }
 
 #[tauri::command]
-fn group_history(group_id: String) -> Vec<serde_json::Value> {
-    settings::load_chat(&group_id)
+async fn group_history(group_id: String, before: Option<i64>, limit: Option<usize>) -> Vec<serde_json::Value> {
+    settings::chat_page(&group_id, before, limit.unwrap_or(50))
 }
 
 #[tauri::command]
@@ -771,9 +785,9 @@ struct StorageInfo {
 }
 
 #[tauri::command]
-fn storage_info() -> StorageInfo {
+async fn storage_info() -> StorageInfo {
     let base = settings::base_dir();
-    let chats = base.join("chats");
+
     let groups = groups::load_groups();
     let s = settings::load();
     let mut items = Vec::new();
@@ -788,13 +802,7 @@ fn storage_info() -> StorageInfo {
     };
 
     // 聊天记录
-    if let Ok(rd) = std::fs::read_dir(&chats) {
-        for e in rd.flatten() {
-            let path = e.path();
-            if path.extension().and_then(|x| x.to_str()) != Some("json") { continue; }
-            let id = path.file_stem().and_then(|x| x.to_str()).unwrap_or("").to_string();
-            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            let count = settings::load_chat(&id).len();
+    for (id,size,count) in settings::chat_stats() {
             let (kind, name, detail) = if let Some(g) = groups.iter().find(|g| g.id == id) {
                 ("group".to_string(), g.name.clone(),
                  format!("群聊 · {} 人", g.members.len()))
@@ -804,7 +812,6 @@ fn storage_info() -> StorageInfo {
             };
             total += size;
             items.push(StorageItem { kind, id, name, size, count, detail });
-        }
     }
 
     // 中继缓存：按「发送者 → 接收者」分组
@@ -946,9 +953,16 @@ fn graph_data() -> serde_json::Value {
 
 /// 清理某个会话的历史（保留会话本身）。
 #[tauri::command]
-fn clear_chat_history(id: String) -> Result<(), String> {
-    let p = settings::base_dir().join("chats").join(format!("{}.json", id));
-    std::fs::write(p, "[]").map_err(|e| e.to_string())
+async fn clear_chat_history(id: String) -> Result<(), String> {
+    settings::clear_chat(&id)
+}
+
+#[tauri::command]
+async fn get_retention() -> serde_json::Value { settings::retention() }
+
+#[tauri::command]
+async fn set_retention(mode: String, value: i64) -> Result<(), String> {
+    settings::set_retention(&mode, value)
 }
 
 /// 清空中继缓存。
@@ -1044,6 +1058,9 @@ pub fn run() {
             let _ = window;
         })
         .invoke_handler(tauri::generate_handler![
+            identity_pattern, identity_status, identity_fingerprint,
+            diagnostics::run_diagnostics, diagnostics::repair_network,
+            about_documents,
             list_groups,
             pick_group,
             bootstrap,
@@ -1068,6 +1085,8 @@ pub fn run() {
             take_pair_results,
             take_inbox,
             chat_history,
+            get_retention,
+            set_retention,
             conversations,
             notify,
             platform,
@@ -1093,7 +1112,7 @@ pub fn run() {
             domains,
             storage_info,
             graph_data,
-            clear_chat_history,
+
             clear_relay_cache,
             full_sync,
             contacts,

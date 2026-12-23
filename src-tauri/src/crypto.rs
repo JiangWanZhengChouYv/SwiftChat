@@ -16,13 +16,20 @@ pub struct Keys {
     /// 本机公钥（base64）
     pub public: String,
     /// 已配对设备的公钥
+    #[serde(default)] pub verified: HashMap<String,String>,
+    #[serde(default)] pub account_id: Option<String>,
     pub peers: HashMap<String, String>,
 }
 
 
 fn keys_path() -> PathBuf { crate::settings::base_dir().join("keys.json") }
 
+static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub fn load_keys() -> Keys {
+    let _guard=LOCK.lock().unwrap();
+    read_keys()
+}
+fn read_keys()->Keys {
     let mut k: Keys = fs::read_to_string(keys_path())
         .ok()
         .and_then(|v| serde_json::from_str(&v).ok())
@@ -49,18 +56,52 @@ fn save_keys(k: &Keys) -> Result<(), String> {
 /// 本机公钥（配对时交换给对方）。
 pub fn my_public() -> String { load_keys().public }
 
-/// 记录对方公钥。
-pub fn remember_peer(peer_id: &str, public_b64: &str) {
-    if public_b64.is_empty() { return; }
-    let mut k = load_keys();
-    k.peers.insert(peer_id.to_string(), public_b64.to_string());
-    let _ = save_keys(&k);
+#[path="channel.rs"] pub mod channel;
+use std::sync::{Mutex,LazyLock};
+use sha2::{Digest,Sha256};
+static PATTERN:Mutex<String>=Mutex::new(String::new());
+static STATE:LazyLock<Mutex<HashMap<String,String>>>=LazyLock::new(Default::default);
+pub fn set_pattern(p:String){*PATTERN.lock().unwrap()=p}
+pub fn pattern()->String{PATTERN.lock().unwrap().clone()}
+pub fn pattern_tag() -> String {
+    let value = pattern();
+    if value.is_empty() { String::new() } else { digest(&format!("SwiftChat-discovery-v2:{value}")) }
 }
-
+pub fn known(id:&str)->bool{crate::settings::load().peers.iter().any(|p|p.id==id && p.trusted)}
+pub fn digest(v:&str)->String{format!("{:x}",Sha256::digest(v.as_bytes()))}
+pub fn fingerprint(id:&str)->String{
+ let k=load_keys();
+ if id.is_empty(){digest(&k.public)}else{k.peers.get(id).map(|v|digest(v)).unwrap_or_default()}
+}
+pub fn observe(id:&str,fp:&str){
+ let k=load_keys();
+ let mut g=STATE.lock().unwrap();
+ if fp.is_empty(){g.insert(id.into(),"legacy".into());}
+ else if k.verified.get(id).is_some_and(|v|v!=fp){g.insert(id.into(),"changed".into());}
+ else if g.get(id).is_some_and(|v|v=="legacy"){g.remove(id);}
+}
+pub fn status(id:&str)->String{
+ if let Some(v)=STATE.lock().unwrap().get(id){return v.clone()}
+ if !known(id){return "new".into()}
+ let k=load_keys();
+ if k.verified.get(id).is_some_and(|v|Some(v)==k.peers.get(id).map(|x|digest(x)).as_ref()){"verified"}else{"pending"}.into()
+}
+pub fn peer_key(id:&str)->Option<String>{
+ if status(id)!="verified"{return None}
+ load_keys().peers.get(id).cloned()
+}
+pub fn pin(id:&str,key:&str)->bool{
+ let _g=LOCK.lock().unwrap();
+ let mut k=read_keys();
+ k.peers.insert(id.into(),key.into());
+ k.verified.insert(id.into(),digest(key));
+ if save_keys(&k).is_err(){return false}
+ STATE.lock().unwrap().remove(id);true
+}
 /// 计算与某设备的共享密钥。
 fn shared_key(peer_id: &str) -> Option<[u8; 32]> {
     let k = load_keys();
-    let peer_pub = k.peers.get(peer_id)?;
+    let peer_pub = peer_key(peer_id)?;
     let mut raw = [0u8; 32];
     let sec_raw = B64.decode(&k.secret).ok()?;
     let pub_raw = B64.decode(peer_pub).ok()?;
@@ -70,7 +111,7 @@ fn shared_key(peer_id: &str) -> Option<[u8; 32]> {
     let mut pk = [0u8; 32];
     pk.copy_from_slice(&pub_raw);
     let shared = secret.diffie_hellman(&PublicKey::from(pk));
-    Some(*shared.as_bytes())
+    shared.was_contributory().then_some(*shared.as_bytes())
 }
 
 /// 加密：返回 (base64 密文, base64 nonce)。
@@ -98,7 +139,7 @@ pub fn decrypt(peer_id: &str, cipher_b64: &str, nonce_b64: &str) -> Option<Strin
 
 /// 是否已与某设备建立加密通道。
 pub fn has_key(peer_id: &str) -> bool {
-    load_keys().peers.contains_key(peer_id)
+    peer_key(peer_id).is_some()
 }
 
 

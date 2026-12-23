@@ -7,7 +7,7 @@
 <style>
 :root{
   --bg:#f5f5f5; --side:#ededed; --panel:#fff; --ink:#191919; --sub:#999;
-  --line:#e0e0e0; --green:#95ec69; --blue:#10aeff; --red:#fa5151; --sel:#d9d9d9;
+  --line:#e0e0e0; --accent:#0969df; --outgoing:#b5deff; --blue:#10aeff; --red:#fa5151; --sel:#d5eaff;
 }
 *{box-sizing:border-box}
 ::-webkit-scrollbar{width:8px;height:8px}
@@ -28,7 +28,7 @@ body{
   display:flex;flex-direction:column;align-items:center;padding:16px 0 12px;gap:4px;
 }
 .railAva{
-  width:34px;height:34px;border-radius:4px;background:#07c160;color:#fff;
+  width:34px;height:34px;border-radius:4px;background:var(--accent);color:#fff;
   display:grid;place-items:center;font-size:14px;font-weight:600;margin-bottom:10px;flex:none;
 }
 .railBtn{
@@ -36,7 +36,7 @@ body{
   cursor:pointer;display:grid;place-items:center;flex:none;
 }
 .railBtn:hover{background:#dcdcdc}
-.railBtn.active{background:#d4d4d4;color:#07c160}
+.railBtn.active{background:#cde6ff;color:var(--accent)}
 .railGap{flex:1}
 .side{width:264px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column}
 .setList{flex:1;overflow-y:auto;padding:6px 0}
@@ -53,7 +53,7 @@ body{
 .domRow .mid{flex:1;min-width:0}
 .domRow .nm{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .domRow .meta{font-size:11px;color:#999;margin-top:1px}
-.domRow .cur{font-size:10px;color:#07c160;background:#e8f7ee;border-radius:3px;padding:1px 5px;flex:none}
+.domRow .cur{font-size:10px;color:var(--accent);background:#e0efff;border-radius:3px;padding:1px 5px;flex:none}
 .domHead{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 20px;border-bottom:1px solid #dedede;background:#f7f7f7;font-size:14.5px;font-weight:600}
 .domSub{font-size:12px;color:#999;font-weight:400}
 .domBody{flex:1;overflow-y:auto;padding:14px 20px}
@@ -61,7 +61,7 @@ body{
 .domPeer:last-child{border-bottom:0}
 .domPeer .ava{width:38px;height:38px;border-radius:5px;color:#fff;display:grid;place-items:center;font-size:14px;font-weight:600;flex:none;position:relative}
 .domPeer .ava .dot{position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:#bbb;border:2px solid #fff}
-.domPeer .ava .dot.on{background:#07c160}
+.domPeer .ava .dot.on{background:var(--accent)}
 .domPeer .mid{flex:1;min-width:0}
 .domPeer .nm{font-size:13.5px}
 .domPeer .meta{font-size:11px;color:#999;margin-top:1px}
@@ -87,13 +87,13 @@ body{
   flex:1;border:0;background:transparent;padding:9px 0;font:inherit;font-size:12.5px;
   color:#888;cursor:pointer;border-bottom:2px solid transparent;
 }
-.tabBtn.active{color:#07c160;border-bottom-color:#07c160;font-weight:600}
+.tabBtn.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
 .tabBtn:hover{background:#eee}
 .ctRow{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;position:relative}
 .ctRow:hover{background:#eee}
 .ctRow .ava{width:38px;height:38px;border-radius:5px;background:#b9b9b9;color:#fff;display:grid;place-items:center;font-size:14px;font-weight:600;flex:none;position:relative}
 .ctRow .ava .dot{position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:#bbb;border:2px solid var(--side)}
-.ctRow .ava .dot.on{background:#07c160}
+.ctRow .ava .dot.on{background:var(--accent)}
 .ctRow .mid{flex:1;min-width:0}
 .ctRow .nm{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ctRow .meta{font-size:11px;color:#999;margin-top:2px;display:flex;gap:6px;align-items:center}
@@ -113,7 +113,7 @@ body{
 
 .conv .ava{width:40px;height:40px;border-radius:5px;background:#b9b9b9;color:#fff;display:grid;place-items:center;font-size:15px;font-weight:600;flex:none;position:relative}
 .conv .ava .dot{position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:#bbb;border:2px solid var(--side)}
-.conv .ava .dot.on{background:#07c160}
+.conv .ava .dot.on{background:var(--accent)}
 .conv .mid{flex:1;min-width:0}
 .conv .top{display:flex;align-items:baseline;gap:6px}
 .conv .nm{font-size:14px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -125,7 +125,7 @@ body{
 .sideFoot{border-top:1px solid var(--line);padding:9px 10px;display:flex;gap:6px}
 .footBtn{flex:1;border:0;background:#fff;border-radius:5px;padding:8px 6px;font:inherit;font-size:12.5px;color:#444;cursor:pointer}
 .footBtn:hover{background:#efefef}
-.footBtn b{color:#07c160;font-weight:600}
+.footBtn b{color:var(--accent);font-weight:600}
 .footBtn:disabled{color:#bbb;cursor:not-allowed;background:#f2f2f2}
 .footBtn:disabled b{color:#ccc}
 .outboxBadge{font-size:11px;color:#b8860b;background:#fdf6e3;border:1px solid #f0e4c0;border-radius:4px;padding:3px 7px;white-space:nowrap;align-self:center}
@@ -151,33 +151,33 @@ body{
 .bub{padding:8px 11px;border-radius:4px;font-size:14px;line-height:1.5;word-break:break-word;white-space:pre-wrap;position:relative}
 .bub::before{content:'';position:absolute;top:11px;width:0;height:0;border:5px solid transparent}
 .bub.in::before{left:-9px;border-right-color:#fff}
-.bub.out::before{right:-9px;border-left-color:var(--green)}
+.bub.out::before{right:-9px;border-left-color:var(--outgoing)}
 .bub.in{background:#fff}
-.bub.out{background:var(--green)}
+.bub.out{background:var(--outgoing)}
 .bub.in::before{content:'';position:absolute;left:-5px;top:11px;border:5px solid transparent;border-right-color:#fff;border-left:0}
-.bub.out::after{content:'';position:absolute;right:-5px;top:11px;border:5px solid transparent;border-left-color:var(--green);border-right:0}
+.bub.out::after{content:'';position:absolute;right:-5px;top:11px;border:5px solid transparent;border-left-color:var(--outgoing);border-right:0}
 .fileCard{display:flex;align-items:center;gap:10px;min-width:200px;padding:9px 10px;border-radius:4px}
 .fileCard.in{background:#fff}
-.fileCard.out{background:var(--green)}
+.fileCard.out{background:var(--outgoing)}
 .fileCard .ic{width:32px;height:32px;border-radius:4px;flex:none;display:grid;place-items:center;font-size:9px;font-weight:700;background:rgba(0,0,0,.08);color:#333}
 .fileCard .body{flex:1;min-width:0}
 .fileCard .fnm{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fileCard .fmeta{font-size:11px;color:#7a7a7a;margin-top:2px}
-.fileCard.out .fmeta{color:#4d7a3c}
+.fileCard.out .fmeta{color:#205081}
 .bar{height:3px;background:rgba(0,0,0,.1);border-radius:2px;overflow:hidden;margin-top:5px}
-.bar>i{display:block;height:100%;background:#07c160;width:0;transition:width .15s}
-.fileCard.out .bar>i{background:#4d7a3c}
+.bar>i{display:block;height:100%;background:var(--accent);width:0;transition:width .15s}
+.fileCard.out .bar>i{background:#205081}
 
 .composer{flex:none;background:#f7f7f7;border-top:1px solid #dedede;padding:9px 14px 12px}
 .composer .tools{display:flex;align-items:center;gap:8px;margin-bottom:7px}
 .tool{display:inline-flex;align-items:center;border:0;background:#fff;border-radius:5px;padding:5px 10px;font:inherit;font-size:12px;color:#444;cursor:pointer}
 .tool:hover{background:#ededed}
-.picked{font-size:12px;color:#07c160}
+.picked{font-size:12px;color:var(--accent)}
 .inputRow{display:flex;gap:8px;align-items:flex-end}
 .inputRow textarea{flex:1;resize:none;border:0;border-radius:5px;padding:9px 11px;font:inherit;font-size:14px;height:38px;max-height:110px;outline:none;background:#fff;color:var(--ink)}
-.sendBtn{border:0;background:#07c160;color:#fff;border-radius:5px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer}
-.sendBtn:hover{background:#06ad56}
-.sendBtn:disabled{background:#b9e6c9;cursor:not-allowed}
+.sendBtn{border:0;background:var(--accent);color:#fff;border-radius:5px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer}
+.sendBtn:hover{background:#0357bf}
+.sendBtn:disabled{background:#badcff;cursor:not-allowed}
 
 #settingsView{flex:1;min-width:0;background:#fff}
 .setNav{width:140px;flex:none;background:#f7f7f7;border-right:1px solid var(--line);padding:12px 8px}
@@ -189,6 +189,12 @@ body{
 .setNavBtn.active{background:#e3e3e3;font-weight:600}
 .setBody{flex:1;overflow-y:auto;padding:22px 26px}
 .setSection{margin-bottom:24px}
+.aboutIntro{background:rgba(16,119,245,.08);border-radius:14px;padding:18px;margin-bottom:16px;line-height:1.7}
+.aboutIntro strong{font-size:20px}
+.aboutIntro p{margin:4px 0;font-size:13px}
+.aboutDoc{border-bottom:1px solid #8883;padding:12px 0;font-size:13px}
+.aboutDoc summary{cursor:pointer;font-weight:600}
+.aboutDoc pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.75;user-select:text}
 .setSection h3{font-size:12px;color:#999;font-weight:600;margin:0 0 10px;letter-spacing:.5px}
 .setRow{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #f0f0f0;font-size:13.5px}
 .setRow:last-child{border-bottom:0}
@@ -198,12 +204,12 @@ body{
   width:100%;border:1px solid #ddd;border-radius:5px;padding:7px 9px;font:inherit;font-size:13px;
   outline:none;background:#fafafa;color:var(--ink);
 }
-.setRow input:focus,.setRow select:focus{border-color:#07c160;background:#fff}
+.setRow input:focus,.setRow select:focus{border-color:var(--accent);background:#fff}
 .setBtn{
-  border:0;background:#07c160;color:#fff;border-radius:5px;padding:8px 16px;
+  border:0;background:var(--accent);color:#fff;border-radius:5px;padding:8px 16px;
   font:inherit;font-size:13px;cursor:pointer;
 }
-.setBtn:hover{background:#06ad56}
+.setBtn:hover{background:#0357bf}
 .setBtn.ghost{background:#f2f2f2;color:#444}
 .setBtn.ghost:hover{background:#e8e8e8}
 .storageTotal{
@@ -255,7 +261,7 @@ body{
 .sheet .ft{display:flex;border-top:1px solid var(--line)}
 .sheet .ft button{flex:1;border:0;background:transparent;padding:13px;font:inherit;font-size:14.5px;cursor:pointer;color:#333}
 .sheet .ft button:hover{background:#f7f7f7}
-.sheet .ft button.primary{color:#07c160;font-weight:600}
+.sheet .ft button.primary{color:var(--accent);font-weight:600}
 .sheet .ft button.danger{color:var(--red)}
 .sheet .ft button+button{border-left:1px solid var(--line)}
 
@@ -263,7 +269,7 @@ body{
 .field:last-child{margin-bottom:0}
 .field label{display:block;font-size:12px;color:var(--sub);margin-bottom:6px}
 .field input,.field select{width:100%;border:1px solid var(--line);border-radius:5px;padding:9px 10px;font:inherit;font-size:13.5px;outline:none;background:#fafafa;color:var(--ink)}
-.field input:focus,.field select:focus{border-color:#07c160;background:#fff}
+.field input:focus,.field select:focus{border-color:var(--accent);background:#fff}
 .field .hint{font-size:11px;color:var(--sub);margin-top:5px}
 
 .pairCode{font:600 32px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:10px;text-align:center;padding:18px 0 16px;background:#f7f7f7;border-radius:6px;color:var(--ink)}
@@ -273,7 +279,7 @@ body{
   font:600 22px/1 ui-monospace,Menlo,monospace;letter-spacing:8px;
   border:1px solid #ddd;border-radius:6px;padding:12px 8px;outline:none;background:#fafafa;color:#191919;
 }
-.pairInput:focus{border-color:#07c160;background:#fff}
+.pairInput:focus{border-color:var(--accent);background:#fff}
 .reqLine{font-size:13.5px;color:#444;line-height:1.9;text-align:center}
 .reqLine b{color:var(--ink)}
 .fileList{max-height:150px;overflow-y:auto;margin-top:8px;text-align:left;background:#fafafa;border-radius:5px;padding:8px 10px}
@@ -286,7 +292,7 @@ body{
 .devRow .mid{flex:1;min-width:0}
 .devRow .nm{font-size:13.5px}
 .devRow .ip{font-size:11px;color:var(--sub);font-family:ui-monospace,Menlo,monospace}
-.devRow .go{font-size:12px;color:#07c160}
+.devRow .go{font-size:12px;color:var(--accent)}
 .memRow{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #f2f2f2}
 .memRow:last-child{border-bottom:0}
 .memRow .ava{width:32px;height:32px;border-radius:4px;background:#c2c2c2;color:#fff;display:grid;place-items:center;font-size:13px;font-weight:600;flex:none}
@@ -400,7 +406,7 @@ body{
 
     <div class="permBar firewallBar" id="firewallBar" hidden>
       <div class="permText"><b>无法连接到这台 Windows 设备？</b> 请在 Windows 防火墙允许 SwiftChat 通过「专用网络」。UDP 发现正常但配对超时，通常是 TCP 入站端口被拦截。</div>
-      <button class="permBtn" id="firewallCopy">复制放行命令</button>
+      <button class="permBtn" id="firewallCopy">打开网络诊断</button>
       <button class="permClose" id="firewallClose" aria-label="关闭">×</button>
     </div>
 
@@ -513,6 +519,7 @@ body{
 <div class="overlay" id="discoverModal" hidden>
   <div class="sheet">
     <div class="hd">发现到的设备</div>
+    <div id="patternControl"></div>
     <div class="bd" id="devList" style="max-height:340px;overflow-y:auto"></div>
     <div class="ft"><button id="discoverClose">关闭</button></div>
   </div>
@@ -742,7 +749,7 @@ async function openChat(peer){
   $('btnChatAdd').hidden=true;
   try{ inv('set_active_peer',{peerId:peer.id}); }catch(e){}
   renderConvs();
-  try{ S.msgs=await inv('chat_history',{peerId:peer.id}); }catch(e){ S.msgs=[]; }
+  try{ const page=await inv('chat_history',{peerId:peer.id,limit:50}); if(S.activePeer!==peer)return; S.msgs=page; }catch(e){ if(S.activePeer!==peer)return; S.msgs=[]; }
   renderMsgs();
   $('msgInput').focus();
 }
@@ -805,6 +812,11 @@ function buildMsg(m){
     b.textContent=m.text||'';
     wrap.appendChild(b);
   }
+  if(out&&!S.activeGroup){
+    const state=document.createElement('small');
+    state.textContent=({pending:'待发送',relayed:'已中继',delivered:'已送达'}[m.delivery]||'待发送');
+    state.style.cssText='color:#888;text-align:right;font-size:11px';wrap.appendChild(state);
+  }
   row.appendChild(wrap);
   return row;
 }
@@ -836,14 +848,15 @@ async function startPair(peer){
   $('pairName').textContent=peer.nick||'设备';
   $('pairCode').textContent='······';
   $('pairHint').textContent='正在连接对方设备…';
-  $('pairCancel').hidden=true;
+  $('pairCancel').hidden=false;
   $('pairModal').hidden=false;
   try{
     const code=await inv('pair_request',{
       peerIp:peer.ip, peerPort:peer.port, peerId:peer.id, peerNick:peer.nick||''
     });
     if(code) $('pairCode').textContent=String(code);
-    $('pairHint').textContent='请让对方确认相同的配对码';
+    else $('pairModal').hidden=true;
+    $('pairHint').textContent='请核对双方确认窗口中的数字';
   }catch(e){
     $('pairHint').textContent=String(e).replace(/^Error:\s*/,'')||'配对失败';
     $('pairCancel').hidden=false;
@@ -857,7 +870,11 @@ async function handlePairResults(){
   try{ list=await inv('take_pair_results'); }catch(e){ return; }
   if(!list||!list.length) return;
   for(const r of list){
-    if(!S.pairPeer||S.pairPeer.id!==r.peer_id) continue;
+    if(!S.pairPeer||S.pairPeer.id!==r.peer_id){
+      if(r.ok){ await refreshAll(); toast('已与 '+(r.peer_nick||'设备')+' 配对'); }
+      else toast(r.error||'配对未确认',true);
+      continue;
+    }
     if(r.ok){
       $('pairHint').textContent='配对成功';
       await refreshAll();
@@ -868,6 +885,7 @@ async function handlePairResults(){
       openChat(peer);
       toast('已与 '+(r.peer_nick||'设备')+' 配对');
     }else{
+      toast(r.error||'配对未确认',true);
       $('pairHint').textContent=r.error||'对方拒绝配对';
       $('pairCancel').hidden=false;
       S.pairPeer=null;
@@ -892,10 +910,8 @@ function showNextRequest(){
     lines.push('<div class="reqLine"><b>'+esc(p.peer_nick||'设备')+'</b> '+(isPair?'请求与你配对':'向你发送了文件')+'</div>');
   }
   if(isPair){
-    lines.push('<div style="text-align:center;font-size:12.5px;color:#888;line-height:1.8;margin:8px 0 10px">'+
-      '请向对方索取 6 位验证码并输入</div>');
-    lines.push('<input id="pairInput" class="pairInput" type="text" inputmode="numeric" maxlength="6" placeholder="输入对方屏幕上的码" autocomplete="off">');
-    lines.push('<div id="pairErr" style="text-align:center;font-size:11.5px;color:#fa5151;height:16px;margin-top:6px"></div>');
+    lines.push('<div style="text-align:center">请核对双方屏幕上的数字</div>');
+    lines.push('<div style="text-align:center;font-size:28px;font-weight:600;letter-spacing:5px">'+esc(String(p.code||''))+'</div>');
   }else if(!isGroup){
     lines.push('<div class="fileList">'+(p.files||[]).slice(0,8).map(f=>'<div>· '+esc(f)+'</div>').join('')+
       ((p.files||[]).length>8?'<div>… 还有 '+((p.files||[]).length-8)+' 个</div>':'')+'</div>');
@@ -908,19 +924,10 @@ function showNextRequest(){
       : '<button class="danger" id="reqReject">拒绝</button><button class="primary" id="reqOnce">接收</button>');
   $('reqReject').onclick=()=>answerReq(false);
   $('reqOnce').onclick=()=>{
-    if(isPair){
-      const input=($('pairInput').value||'').trim();
-      const expect=String(p.code||'').trim();
-      if(input!==expect){
-        $('pairErr').textContent='验证码不正确，请核对对方屏幕';
-        $('pairInput').focus();
-        return;
-      }
-    }
     answerReq(true);
   };
   $('reqModal').hidden=false;
-  if(isPair){ setTimeout(()=>{ const el=$('pairInput'); if(el) el.focus(); },60); }
+
 }
 
 async function answerReq(accept){
@@ -933,9 +940,7 @@ async function answerReq(accept){
       openGroup(p.code);
     }
     if(accept&&p.kind==='pair'){
-      await refreshAll();
-      const on=onlineOf(p.peer_id);
-      openChat({id:p.peer_id,nick:p.peer_nick,ip:(on||{}).ip||p.ip,port:(on||{}).port,trusted:true});
+      toast('等待双方确认');
     }
   }
   setTimeout(showNextRequest,150);
@@ -1026,23 +1031,40 @@ async function refreshFeed(){
   busyFeed=false;
 }
 
-async function syncGroupHistory(){
-  if(!S.activeGroup) return;
+let loadingOlder=false;
+async function loadOlder(){
+  if(loadingOlder)return;
+  const group=S.activeGroup, peer=S.activePeer, list=group?S.groupMsgs:S.msgs;
+  const before=list[0]&&list[0]._seq;
+  if(!before||(!group&&!peer))return;
+  loadingOlder=true;
+  const box=$('msgs'), height=box.scrollHeight, top=box.scrollTop;
   try{
-    const h=await inv('group_history',{groupId:S.activeGroup.id});
-    if(Array.isArray(h)&&h.length!==S.groupMsgs.length){
-      S.groupMsgs=h; renderGroupMsgs();
-    }
+    const page=await inv(group?'group_history':'chat_history',group?{groupId:group.id,before,limit:50}:{peerId:peer.id,before,limit:50});
+    if(group!==S.activeGroup||peer!==S.activePeer||!page.length)return;
+    const ids=new Set(list.map(m=>m.id));
+    list.unshift(...page.filter(m=>!ids.has(m.id)));
+    if(group)renderGroupMsgs();else renderMsgs();
+    box.scrollTop=top+box.scrollHeight-height;
+  }finally{loadingOlder=false;}
+}
+$('msgs').addEventListener('scroll',()=>{if($('msgs').scrollTop<30)loadOlder().catch(()=>{});});
+async function refreshPage(group){
+  const current=group?S.activeGroup:S.activePeer;
+  if(!current)return;
+  try{
+    const page=await inv(group?'group_history':'chat_history',group?{groupId:current.id,limit:50}:{peerId:current.id,limit:50});
+    if(current!==(group?S.activeGroup:S.activePeer)||!Array.isArray(page))return;
+    const list=group?S.groupMsgs:S.msgs;
+    if(JSON.stringify(list.slice(-50))===JSON.stringify(page))return;
+    const first=page.length?list.findIndex(m=>m.id===page[0].id):-1;
+    const prefix=first>=0?list.slice(0,first):[];
+    if(group){S.groupMsgs=prefix.concat(page);renderGroupMsgs();}
+    else{S.msgs=prefix.concat(page);renderMsgs();}
   }catch(e){}
 }
-
-async function syncHistory(){
-  if(!S.activePeer) return;
-  try{
-    const h=await inv('chat_history',{peerId:S.activePeer.id});
-    if(Array.isArray(h)&&h.length!==S.msgs.length){ S.msgs=h; renderMsgs(); }
-  }catch(e){}
-}
+async function syncGroupHistory(){await refreshPage(true);}
+async function syncHistory(){await refreshPage(false);}
 
 function showCtx(x,y,c){
   const m=$('ctxMenu');
@@ -1189,7 +1211,7 @@ function openMembers(){
     row.className='memRow';
     row.innerHTML='<div class="ava">'+esc(initial(m.nick))+'</div>'+
       '<div class="nm">'+esc(m.nick||'成员')+(m.id===S.deviceId?'（我）':'')+'</div>'+
-      (m.role==='owner'?'<span class="role">群主</span>':(on?'<span class="role" style="color:#07c160">在线</span>':'<span class="role">离线</span>'));
+      (m.role==='owner'?'<span class="role">群主</span>':(on?'<span class="role" style="color:var(--accent)">在线</span>':'<span class="role">离线</span>'));
     if(isOwner&&m.role!=='owner'){
       const k=document.createElement('button');
       k.className='kick'; k.textContent='移出';
@@ -1227,7 +1249,7 @@ async function openInvite(){
       const row=document.createElement('div');
       row.className='memRow';
       row.innerHTML='<div class="ava">'+esc(initial(p.nick))+'</div>'+
-        '<div class="nm">'+esc(p.nick||'设备')+'</div><div class="go" style="color:#07c160;font-size:12px">邀请</div>';
+        '<div class="nm">'+esc(p.nick||'设备')+'</div><div class="go" style="color:var(--accent);font-size:12px">邀请</div>';
       row.style.cursor='pointer';
       row.onclick=async()=>{
         try{
@@ -1346,13 +1368,13 @@ function drawGraph(g){
     const p=pos[n.id]; if(!p) return;
     const isSelf=n.kind==='self';
     const r=isSelf?22:18;
-    const fill=isSelf?'#07c160':avaColor(n.nick);
+    const fill=isSelf?'var(--accent)':avaColor(n.nick);
     svg+='<circle cx="'+p.x+'" cy="'+p.y+'" r="'+r+'" fill="'+fill+'" stroke="#fff" stroke-width="2"/>';
     svg+='<text x="'+p.x+'" y="'+(p.y+5)+'" font-size="'+(isSelf?13:11)+'" fill="#fff" text-anchor="middle" font-weight="600">'+
          esc(initial(n.nick))+'</text>';
     svg+='<text x="'+p.x+'" y="'+(p.y+r+14)+'" font-size="11" fill="#555" text-anchor="middle">'+esc(n.nick)+'</text>';
     if(n.online&&!isSelf){
-      svg+='<circle cx="'+(p.x+r-3)+'" cy="'+(p.y+r-3)+'" r="5" fill="#07c160" stroke="#fff" stroke-width="2"/>';
+      svg+='<circle cx="'+(p.x+r-3)+'" cy="'+(p.y+r-3)+'" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>';
     }
   });
   svg+='</svg>';
@@ -1421,10 +1443,12 @@ let setSection='general';
 
 const SET_ITEMS=[
   {sec:'general', name:'通用', icon:'⚙'},
+  {sec:'diagnostics', name:'网络诊断', icon:'◈'},
+  {sec:'retention', name:'聊天记录保留', icon:'▤'},
   {sec:'graph',   name:'网络', icon:'◈'},
   {sec:'storage', name:'存储', icon:'▤'},
   {sec:'notify',  name:'通知', icon:'◔'},
-  {sec:'about',   name:'关于', icon:'ⓘ'},
+  {sec:'about',   name:'关于闪聊', icon:'ⓘ'},
 ];
 
 function renderSetList(){
@@ -1481,6 +1505,30 @@ const fmtBytes=n=>{
 
 async function renderSetting(sec){
   const box=$('setBody');
+  if(sec==='diagnostics'){
+    box.innerHTML='<div class="setSection"><h3>网络诊断</h3><p id="localFp"></p><select id="diagPeer"><option value="">仅本机</option></select><button id="diagRun">一键检测</button> <button id="diagRepair">修复网络</button><div id="diagRows"></div></div>';
+    try{$('localFp').textContent='本机指纹 '+await inv('identity_fingerprint',{id:''});}catch(e){}
+    S.online.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.nick||p.id;$('diagPeer').appendChild(o);});
+    const run=async repair=>{
+      if(repair){
+        const os=await inv('platform');
+        const scope=os==='windows'?'授权为当前闪聊程序添加防火墙入站规则，仅限专用网络、本地子网、当前监听端口的 TCP 和 UDP。':'打开系统网络权限设置，请手动检查闪聊权限。';
+        if(!confirm(scope+' 是否授权继续？')) return;
+      }
+      try{
+        const rows=await inv(repair?'repair_network':'run_diagnostics',{peerId:$('diagPeer').value||null,authorized:repair});
+        $('diagRows').textContent='';
+        rows.forEach(r=>{const p=document.createElement('p');p.textContent=r.name+' · '+({ok:'正常',timeout:'超时',error:'异常',unchecked:'未检测'}[r.status]||r.status)+' · '+r.detail+' '+(r.suggestion||'');$('diagRows').appendChild(p);});
+      }catch(e){$('diagRows').textContent=String(e);}
+    };
+    $('diagRun').onclick=()=>run(false);$('diagRepair').onclick=()=>run(true);return;
+  }
+  if(sec==='retention'){
+    const rule=await inv('get_retention');
+    box.innerHTML='<h3>聊天记录保留</h3><select id="retMode"><option value="forever">永久保存</option><option value="days">按天</option><option value="count">每会话条数</option></select> <input id="retValue" type="number" min="1"> <button id="retSave">保存</button>';
+    $('retMode').value=rule.mode||'forever';$('retValue').value=rule.value||30;
+    $('retSave').onclick=async()=>{const mode=$('retMode').value,value=Number($('retValue').value);if(mode!=='forever'&&(!Number.isSafeInteger(value)||value<1))return;if(mode!=='forever'&&!confirm('应用后将清理超出范围的记录，继续？'))return;try{await inv('set_retention',{mode,value});toast('已保存');}catch(e){toast(String(e),true);}};return;
+  }
   if(sec==='general'){
     let s={};
     try{ s=await inv('get_settings'); }catch(e){}
@@ -1571,12 +1619,26 @@ async function renderSetting(sec){
     return;
   }
 
-  box.innerHTML=
-    '<div class="setSection"><h3>关于</h3>'+
-    '<div class="setRow"><span class="k">名称</span><span class="v">SwiftChat</span></div>'+
-    '<div class="setRow"><span class="k">版本</span><span class="v">0.2.0</span></div>'+
-    '<div class="setRow"><span class="k">模式</span><span class="v">局域网 P2P · 端到端加密 · 离线存储转发</span></div>'+
-    '</div>';
+  box.innerHTML='<section class="aboutIntro"><strong>闪聊 SwiftChat</strong>'+
+    '<p>Tauri 桌面版 · <span id="aboutVersion">正在读取版本…</span></p>'+
+    '<p>局域网私聊、群聊与文件传输，支持离线消息中继。</p>'+
+    '<small>© 2026 JiangWanZhengChouYv 及 SwiftChat 贡献者</small></section>'+
+    '<div id="aboutDocs">正在读取本地文档…</div>';
+  const version=$('aboutVersion'), docs=$('aboutDocs');
+  inv('plugin:app|version').then(v=>version.textContent='版本 '+v)
+    .catch(()=>version.textContent='版本信息不可用');
+  try{
+    const texts=await inv('about_documents');
+    docs.replaceChildren();
+    ['MITNC-1.0 中文译文','MITNC-1.0 英文原文','隐私说明','第三方组件'].forEach((title,i)=>{
+      const item=document.createElement('details'), label=document.createElement('summary'), body=document.createElement('pre');
+      item.className='aboutDoc';
+      label.textContent=title;
+      body.textContent=texts[i].replace(/^#{1,3} /gm,'');
+      item.append(label,body);
+      docs.append(item);
+    });
+  }catch(e){ docs.textContent='无法读取本地许可与隐私说明'; }
 }
 
 
@@ -1602,6 +1664,14 @@ async function renderContacts(){
       (domLabel?'<span class="domainTag" data-dom="'+esc(c.domain)+'">'+esc(domLabel)+'</span>':'')+
       '</div></div>'+
       '<button class="del">删除</button>';
+    const meta=el.querySelector('.meta');
+    Promise.all([inv('identity_status',{id:c.id}),inv('identity_fingerprint',{id:c.id})]).then(([status,fp])=>{
+      const label=document.createElement('span');label.textContent=({verified:'已验证',pending:'待验证',changed:'指纹变化',legacy:'需升级',new:'未验证'}[status]||status);
+      label.title=fp||'';meta.appendChild(label);
+      if(status!=='verified'&&status!=='legacy'&&c.online){
+        const b=document.createElement('button');b.textContent='验证';b.onclick=e=>{e.stopPropagation();startPair(c);};meta.appendChild(b);
+      }
+    }).catch(()=>{});
     el.onclick=e=>{
       if(e.target.classList.contains('del')) return;
       if(e.target.classList.contains('domainTag')) return;
@@ -1681,8 +1751,25 @@ async function touchDomains(){
   }catch(e){}
 }
 
-$('btnDiscover').onclick=()=>{ renderDevices(); $('discoverModal').hidden=false; };
-$('discoverClose').onclick=()=>{ $('discoverModal').hidden=true; };
+$('btnDiscover').onclick=()=>{
+  const box=$('patternControl');
+  if(box&&!box.childElementCount){
+    box.innerHTML='<p>双方选择相同图案以发现新好友</p>';
+    for(let n=1;n<=6;n++){
+      const b=document.createElement('button'); b.textContent=['🍎','🌙','🌵','🐳','🚲','⭐'][n-1];
+      b.onclick=async()=>{
+        const pattern=String(n);
+        await inv('identity_pattern',{pattern});
+        await pollPeers();
+        box.querySelectorAll('button').forEach(x=>x.style.background='');
+        b.style.background='#99caff';
+      }; box.appendChild(b);
+    }
+    const stop=document.createElement('button'); stop.textContent='停止发现';
+    stop.onclick=async()=>{await inv('identity_pattern',{pattern:''}); await pollPeers(); box.querySelectorAll('button').forEach(x=>x.style.background='');}; box.appendChild(stop);
+  }
+  renderDevices(); $('discoverModal').hidden=false; };
+$('discoverClose').onclick=()=>{ $('discoverModal').hidden=true; inv('identity_pattern',{pattern:''}).then(pollPeers).catch(()=>{}); const box=$('patternControl');if(box)box.querySelectorAll('button').forEach(b=>b.style.background=''); };
 $('btnBack').onclick=closeChat;
 $('chatName').onclick=()=>{ if(S.activeGroup) openMembers(); };
 $('btnChatAdd').onclick=()=>{ if(S.activeGroup) openInvite(); };
@@ -1796,10 +1883,9 @@ async function maybeShowFirewallHint(){
   // 等发现列表稳定，只有发现到设备后提示，避免首次启动无端展示。
   setTimeout(()=>{ if(S.online.length>0) $('firewallBar').hidden=false; },12000);
 }
-$('firewallCopy').onclick=async()=>{
-  const cmd='New-NetFirewallRule -DisplayName "SwiftChat LAN TCP '+S.port+'" -Direction Inbound -Protocol TCP -LocalPort '+S.port+' -Action Allow -Profile Private';
-  try{ await navigator.clipboard.writeText(cmd); toast('已复制。请用管理员 PowerShell 执行'); }
-  catch(e){ toast('复制失败，请在 Windows 防火墙中允许 SwiftChat 专用网络',true); }
+$('firewallCopy').onclick=()=>{
+  $('firewallBar').hidden=true;
+  switchTab('settings');setSection='diagnostics';renderSetList();renderSetting('diagnostics');
 };
 $('firewallClose').onclick=()=>{ $('firewallBar').hidden=true; localStorage.setItem('sc.firewallHintDismissed','1'); };
 
