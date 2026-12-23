@@ -80,6 +80,7 @@ struct SettingsSidebar: View {
 }
 
 struct SettingsDetailView: View {
+    @EnvironmentObject private var updates: ReleaseCheck
     @Environment(\.openWindow) private var openAboutWindow
     @EnvironmentObject var app: AppModel
     @State private var initialized = false
@@ -256,6 +257,14 @@ struct SettingsDetailView: View {
                 Text("SwiftChat 原生 macOS 版 \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                     .font(.system(size: 12))
                     .foregroundColor(.wxSub)
+                Text("发布版本 " + ReleaseCheck.tag).font(.caption)
+                HStack {
+                    Button(updates.busy ? "正在检查…" : "检查更新") {
+                        Task { await updates.check(manual: true) }
+                    }.disabled(updates.busy)
+                    Link("GitHub 下载页", destination: URL(string: "https://github.com/JiangWanZhengChouYv/SwiftChat/releases")!)
+                }
+                if !updates.status.isEmpty { Text(updates.status).font(.caption) }
                 Button("查看版本与项目说明") { openAboutWindow(id: "about-swiftchat") }
                     .buttonStyle(.glass)
             }

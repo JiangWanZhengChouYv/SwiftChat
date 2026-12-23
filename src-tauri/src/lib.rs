@@ -147,6 +147,31 @@ fn peers() -> Vec<Peer> {
 fn myself() -> Option<(String, String, usize, u16)> { SELF.get().cloned() }
 
 #[tauri::command]
+fn release_tag() -> &'static str {
+    option_env!("SWIFTCHAT_RELEASE").unwrap_or("0.5-rc2")
+}
+
+#[tauri::command]
+fn open_releases(tag: String) -> Result<(), String> {
+    let mut url = String::from("https://github.com/JiangWanZhengChouYv/SwiftChat/releases");
+    if !tag.is_empty() {
+        if tag.len() > 48 || !tag.starts_with(|c: char| c.is_ascii_digit() || c == 'v')
+            || !tag.bytes().all(|b| b.is_ascii_digit() || b"v.rc-".contains(&b)) {
+            return Err("无效版本".into());
+        }
+        url.push_str("/tag/");
+        url.push_str(&tag);
+    }
+    #[cfg(target_os = "windows")]
+    let opener = "explorer.exe";
+    #[cfg(target_os = "macos")]
+    let opener = "open";
+    #[cfg(not(any(target_os = "windows",target_os = "macos")))]
+    let opener = "xdg-open";
+    std::process::Command::new(opener).arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn about_documents() -> [&'static str; 4] {
     [
         include_str!("../../LICENSE.zh-CN.md"),
@@ -1078,6 +1103,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             identity_pattern, identity_status, identity_fingerprint,
             diagnostics::run_diagnostics, diagnostics::repair_network,
+            release_tag,
+            open_releases,
             about_documents,
             list_groups,
             pick_group,

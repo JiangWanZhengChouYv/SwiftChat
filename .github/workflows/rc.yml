@@ -24,6 +24,8 @@ jobs:
       - run: npm ci
       - run: cargo test --locked --lib --manifest-path src-tauri/Cargo.toml --release
       - run: npx tauri build --bundles nsis
+        env:
+          SWIFTCHAT_RELEASE: ${{ github.ref_name }}
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -45,6 +47,7 @@ jobs:
           xcodebuild -project SwiftChatMac.xcodeproj -scheme SwiftChat -configuration Release -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
           mkdir staging
           ditto build/Build/Products/Release/SwiftChat.app staging/SwiftChat.app
+          /usr/libexec/PlistBuddy -c "Add :SwiftChatRelease string $GITHUB_REF_NAME" staging/SwiftChat.app/Contents/Info.plist
           codesign --force --deep --sign - staging/SwiftChat.app
           codesign --verify --deep --strict staging/SwiftChat.app
           ln -s /Applications staging/Applications

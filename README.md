@@ -59,3 +59,7 @@ xcodebuild -project SwiftChatMac.xcodeproj -scheme SwiftChat \
 [中文许可译文](LICENSE.zh-CN.md) · [名称与图标](TRADEMARK.md) · [第三方组件](THIRD_PARTY_NOTICES.md)
 
 [隐私说明](PRIVACY.md) · [报告安全问题](SECURITY.md) · [贡献指南](CONTRIBUTING.md)
+
+### 发布候选版
+
+推送数字开头的候选标签（例如 `0.5-rc3`）会触发 Release Candidate 工作流。先将对应的说明写到 `.github/rc-notes/<标签>.md`，确认仓库内的 `swiftchat-macos/` 已同步原生代码。Windows 构建 NSIS，macOS 构建原生 arm64 DMG。两者完成后自动上传 SHA256 并创建预发布，不改变正式版 Latest。应用启动时从 GitHub 获取版本列表，也可在「关于闪聊」手动检查。候选版接收后续候选及正式版提示，正式版只提示正式更新。

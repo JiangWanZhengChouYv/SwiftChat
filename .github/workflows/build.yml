@@ -46,6 +46,8 @@ jobs:
         run: npm ci
 
       - name: Build
+        env:
+          SWIFTCHAT_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.5-rc2' }}
         run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
       - name: Upload artifact
