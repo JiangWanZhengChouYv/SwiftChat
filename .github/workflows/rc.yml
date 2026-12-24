@@ -1,7 +1,7 @@
-name: Release Candidate
+name: Desktop Release
 on:
   push:
-    tags: ['[0-9]*-rc*', '[0-9]*rc*-pre']
+    tags: ['[0-9]*-rc*', '[0-9]*rc*-pre', 'v0.5.0']
 permissions:
   contents: read
 concurrency:
@@ -58,7 +58,7 @@ jobs:
           name: macos
           path: swiftchat-macos/mac.dmg
           if-no-files-found: error
-  prerelease:
+  publish:
     needs: [windows, macos]
     runs-on: ubuntu-latest
     permissions:
@@ -70,13 +70,20 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: packages
-      - name: Publish prerelease only
+      - name: Publish desktop packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
-          [[ "$tag" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?-?rc[0-9]+(-pre)?$ ]]
+          if [[ "$tag" == "v0.5.0" ]]; then
+            release_flags=(--latest)
+            notes="../.github/release-notes/$tag.md"
+          else
+            [[ "$tag" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?-?rc[0-9]*(-pre)?$ ]]
+            release_flags=(--prerelease --latest=false)
+            notes="../.github/rc-notes/$tag.md"
+          fi
           cd packages
           win="SwiftChat-Windows-$tag-x64-setup.exe"
           mac="SwiftChat-Mac-$tag-arm64.dmg"
@@ -84,7 +91,6 @@ jobs:
           mv windows/*.exe "$win"
           mv macos/mac.dmg "$mac"
           sha256sum "$win" "$mac" > "$sums"
-          notes="../.github/rc-notes/$tag.md"
           args=(--generate-notes)
           if [[ -s "$notes" ]]; then args=(--notes-file "$notes"); fi
-          gh release create "$tag" --verify-tag --prerelease --latest=false --title "SwiftChat 闪聊 $tag" "${args[@]}" "$win" "$mac" "$sums"
+          gh release create "$tag" --verify-tag "${release_flags[@]}" --title "SwiftChat 闪聊 $tag" "${args[@]}" "$win" "$mac" "$sums"

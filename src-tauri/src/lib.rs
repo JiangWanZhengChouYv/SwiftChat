@@ -156,7 +156,7 @@ fn myself() -> Option<(String, String, usize, u16)> {
 
 #[tauri::command]
 fn release_tag() -> &'static str {
-    option_env!("SWIFTCHAT_RELEASE").unwrap_or("0.5rc3-pre")
+    option_env!("SWIFTCHAT_RELEASE").unwrap_or("v0.5.0")
 }
 
 #[tauri::command]

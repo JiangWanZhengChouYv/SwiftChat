@@ -92,7 +92,7 @@ final class ReleaseCheck: ObservableObject {
         let draft: Bool
         let prerelease: Bool
     }
-    static let tag = Bundle.main.object(forInfoDictionaryKey: "SwiftChatRelease") as? String ?? "0.5rc3-pre"
+    static let tag = Bundle.main.object(forInfoDictionaryKey: "SwiftChatRelease") as? String ?? "v0.5.0"
     @Published var latest = ""
     @Published var status = ""
     @Published var busy = false

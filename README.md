@@ -32,7 +32,7 @@ npm run dev
 npm run build
 ```
 
-GitHub Actions 在推送 `main` 或 `v*` tag 时构建 Windows x64（NSIS、MSI）与 macOS Apple Silicon（Tauri app、DMG）。推送版本 tag 后会自动创建或更新对应 Release 并上传构建资产。
+GitHub Actions 在推送 `main` 时构建 Windows 与 macOS 的 Tauri 测试产物。`v0.5.0` 使用桌面发布流程，生成 Windows x64 NSIS 安装包、原生 macOS Apple Silicon DMG 和 SHA256 校验文件。
 
 ## 构建原生 macOS 版
 
