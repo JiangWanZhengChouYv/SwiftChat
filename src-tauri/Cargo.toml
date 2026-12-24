@@ -29,3 +29,7 @@ sha2 = "0.10"
 hkdf = "0.12"
 base64 = "0.22"
 tokio = { version = "1", features = ["full"] }
+
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2.5"

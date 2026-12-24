@@ -319,13 +319,19 @@ final class ChatCore {
     }
 
     /// 记住某设备最近一次对外显示的昵称（离线后域、存储、中继里仍能显示名字而不是设备 ID）。
-    func rememberPeerNick(_ id: String, _ nick: String) {
+    func rememberPeerNick(_ id: String, _ nick: String, authenticated: Bool = false) {
         let n = nick.trimmingCharacters(in: .whitespaces)
         if id.isEmpty || n.isEmpty || id == myID { return }
         storageLock.lock(); defer { storageLock.unlock() }
         var s = Storage.loadSettings()
         var meta = s.contacts_meta[id] ?? ContactMeta()
-        if meta.nick == n { return }
+        var changed = false
+        if authenticated, let i = s.peers.firstIndex(where: { $0.id == id && $0.trusted }),
+           s.peers[i].nick != n, n != id {
+            s.peers[i].nick = n
+            changed = true
+        }
+        if !changed && meta.nick == n { return }
         meta.nick = n
         s.contacts_meta[id] = meta
         Storage.saveSettings(s)
@@ -445,40 +451,36 @@ final class ChatCore {
             nodes.append(GraphNodeInfo(id: p.id, nick: nick, kind: "online", online: true))
             edges.append(GraphEdgeInfo(id: "\(myID)->\(p.id)", from: myID, to: p.id, kind: "domain", count: 0))
         }
-        // 其他设备之间广播的好友关系（不涉及自己；自己和别人的关系只认本机列表）
-        for p in online where p.id != myID {
-            for f in p.friends where !f.isEmpty && f != p.id && f != myID {
-                edges.append(GraphEdgeInfo(id: "\(p.id)->\(f)", from: p.id, to: f, kind: "friend", count: 0))
+        // 中继声明不等于配对。只展示涉及本机或本机好友的代收关系。
+        let discovered = discovery?.peersSnapshot() ?? []
+        var ids = Set(nodes.map(\.id))
+        func endpoint(_ id: String) {
+            guard ids.insert(id).inserted else { return }
+            let peer = discovered.first { $0.id == id }
+            let name = peer?.nick ?? s.contacts_meta[id]?.nick ?? ""
+            nodes.append(GraphNodeInfo(id: id, nick: name.isEmpty ? "设备 " + id.suffix(4) : name,
+                                       kind: "relay", online: peer != nil))
+        }
+        func route(_ holder: String, _ target: String, _ count: Int) {
+            guard !target.isEmpty, holder != target else { return }
+            endpoint(holder)
+            endpoint(target)
+            edges.append(GraphEdgeInfo(id: "relay-\(holder)->\(target)", from: holder,
+                                       to: target, kind: "relay", count: count))
+        }
+        for peer in discovered where peer.protocolVersion == 2 && peer.id != myID {
+            for target in Set(peer.relays) where target == myID ||
+                (trustedIDs.contains(peer.id) && trustedIDs.contains(target)) {
+                route(peer.id, target, 0)
             }
         }
-        func rank(_ k: String) -> Int {
-            switch k {
-            case "friend": return 0
-            case "relay": return 1
-            default: return 2
-            }
+        let now = nowMs()
+        var counts: [String: Int] = [:]
+        for item in Relay.loadRelayAll() where item.ts >= now - 604_800_000 {
+            counts[item.to, default: 0] += 1
         }
-        edges.sort { rank($0.kind) < rank($1.kind) }
-        var seen = Set<String>()
-        var kept: [GraphEdgeInfo] = []
-        for e in edges {
-            let key = e.from <= e.to ? "\(e.from)|\(e.to)" : "\(e.to)|\(e.from)"
-            if seen.insert(key).inserted { kept.append(e) }
-        }
-        var agg: [String: Int] = [:]
-        for it in Relay.loadRelayAll() {
-            if it.from_id.isEmpty || it.to.isEmpty { continue }
-            for h in it.holders where !h.isEmpty && h != it.from_id && h != it.to {
-                agg["\(it.from_id)|\(h)", default: 0] += 1
-            }
-        }
-        for (key, cnt) in agg {
-            let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
-            guard parts.count == 2 else { continue }
-            kept.append(GraphEdgeInfo(id: "relay-\(key)", from: parts[0], to: parts[1],
-                                      kind: "relay", count: cnt))
-        }
-        return GraphData(nodes: nodes, edges: kept)
+        for (target, count) in counts { route(myID, target, count) }
+        return GraphData(nodes: nodes, edges: edges)
     }
 
     // MARK: - 存储明细

@@ -47,7 +47,7 @@ jobs:
 
       - name: Build
         env:
-          SWIFTCHAT_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.5-rc2' }}
+          SWIFTCHAT_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.5rc3-pre' }}
         run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
       - name: Upload artifact

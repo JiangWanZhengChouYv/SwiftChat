@@ -71,13 +71,17 @@ fn bootstrap() -> Bootstrap {
 fn get_settings() -> settings::Settings { settings::load() }
 
 #[tauri::command]
-fn save_settings(s: settings::Settings) -> Result<(), String> { settings::save(&s) }
+fn save_settings(s: settings::Settings) -> Result<(), String> {
+    settings::save(&s)?;
+    transfer::state().lock().map_err(|e| e.to_string())?.nick = s.nick;
+    Ok(())
+}
 
 #[tauri::command]
 fn set_nick(nick: String) -> Result<(), String> {
     let mut s = settings::load();
     s.nick = nick;
-    settings::save(&s)
+    save_settings(s)
 }
 
 #[tauri::command]
@@ -144,11 +148,15 @@ fn peers() -> Vec<Peer> {
 }
 
 #[tauri::command]
-fn myself() -> Option<(String, String, usize, u16)> { SELF.get().cloned() }
+fn myself() -> Option<(String, String, usize, u16)> {
+    let mut me = SELF.get()?.clone();
+    me.1 = transfer::current_nick(&me.1);
+    Some(me)
+}
 
 #[tauri::command]
 fn release_tag() -> &'static str {
-    option_env!("SWIFTCHAT_RELEASE").unwrap_or("0.5-rc2")
+    option_env!("SWIFTCHAT_RELEASE").unwrap_or("0.5rc3-pre")
 }
 
 #[tauri::command]
@@ -943,52 +951,33 @@ fn graph_data() -> serde_json::Value {
         });
     }
 
-    // 别人之间的好友关系：来自各设备广播的好友列表（涉及自己的声明忽略，自己的关系只认本机列表）
-    for p in &online {
-        if p.id == s.device_id { continue; }
-        for f in &p.friends {
-            if f == &p.id || f.is_empty() || f == &s.device_id { continue; }
-            edges.push(GraphEdge {
-                from: p.id.clone(), to: f.clone(), kind: "friend".into(), count: 0,
-            });
+    // 只显示与本机有关的代收路径，不将广播声明当成好友关系。
+    let discovered = runtime::peers();
+    let mut ids: std::collections::HashSet<_> = nodes.iter().map(|n| n.id.clone()).collect();
+    let mut route = |holder: &str, target: &str, count: usize| {
+        if target.is_empty() || holder == target { return; }
+        for id in [holder, target] {
+            if !ids.insert(id.to_owned()) { continue; }
+            let peer = discovered.iter().find(|p| p.id == id);
+            let nick = peer.map(|p| p.nick.clone())
+                .or_else(|| s.contacts_meta.get(id).map(|m| m.nick.clone()))
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| format!("设备 {}", id.chars().skip(id.chars().count().saturating_sub(4)).collect::<String>()));
+            nodes.push(GraphNode { id: id.into(), nick, kind: "relay".into(), online: peer.is_some() });
         }
-    }
-
-    // 去重：无向边只保留一条，friend 优先于 domain
-    let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
-    let mut kept: Vec<GraphEdge> = Vec::new();
-    edges.sort_by(|a, b| {
-        let rank = |k: &str| match k { "friend" => 0, "relay" => 1, _ => 2 };
-        rank(&a.kind).cmp(&rank(&b.kind))
-    });
-    for e in edges {
-        let key = if e.from <= e.to { (e.from.clone(), e.to.clone()) } else { (e.to.clone(), e.from.clone()) };
-        if seen.insert(key) { kept.push(e); }
-    }
-    let mut edges = kept;
-
-    // 中继持有关系：谁缓存了「谁发给谁」的消息
-    let base = settings::base_dir();
-    if let Ok(raw) = std::fs::read_to_string(base.join("relay_store.json")) {
-        if let Ok(arr) = serde_json::from_str::<Vec<serde_json::Value>>(&raw) {
-            let mut agg: std::collections::HashMap<(String, String), usize> = std::collections::HashMap::new();
-            for it in &arr {
-                let from = it["from_id"].as_str().unwrap_or("").to_string();
-                let to = it["to"].as_str().unwrap_or("").to_string();
-                if from.is_empty() || to.is_empty() { continue; }
-                // 记录「发送者 -> 持有者」这条流转边
-                if let Some(hs) = it["holders"].as_array() {
-                    for h in hs {
-                        let hid = h.as_str().unwrap_or("");
-                        if hid.is_empty() || hid == &from || hid == to { continue; }
-                        *agg.entry((from.clone(), hid.to_string())).or_insert(0) += 1;
-                    }
-                }
-            }
-            for ((from, to), cnt) in agg {
-                edges.push(GraphEdge { from, to, kind: "relay".into(), count: cnt });
+        edges.push(GraphEdge { from: holder.into(), to: target.into(), kind: "relay".into(), count });
+    };
+    for p in discovered.iter().filter(|p| p.v == 2 && p.id != s.device_id) {
+        let mut seen = std::collections::HashSet::new();
+        for target in &p.relays {
+            if seen.insert(target) && (target == &s.device_id ||
+                (trusted_ids.contains(&p.id) && trusted_ids.contains(target))) {
+                route(&p.id, target, 0);
             }
         }
+    }
+    for (target, count) in transfer::relay_counts() {
+        route(&s.device_id, &target, count);
     }
 
     serde_json::json!({"nodes": nodes, "edges": edges})
@@ -1036,11 +1025,62 @@ fn backfill_nick_history() {
     }
 }
 
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+#[cfg(windows)]
+fn restore_main(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+#[cfg(windows)]
+fn install_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let show = MenuItem::with_id(app, "show", "打开闪聊", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "退出闪聊", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let tray = TrayIconBuilder::with_id("swiftchat")
+        .icon(tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png"))?)
+        .tooltip("闪聊 SwiftChat")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => restore_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if matches!(event, TrayIconEvent::Click {
+                button: MouseButton::Left, button_state: MouseButtonState::Up, ..
+            }) {
+                restore_main(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    app.manage(tray);
+    Ok(())
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = if std::env::var_os("SWIFTSEND_INSTANCE").is_none()
+        && std::env::var_os("SWIFTCHAT_DATA_DIR").is_none() {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _, _| restore_main(app)))
+    } else { builder };
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
+            #[cfg(windows)]
+            install_tray(app)?;
             let _ = APP.set(app.handle().clone());
             // 首次启动生成长期密钥对
             let _ = crypto::load_keys();
@@ -1089,11 +1129,12 @@ pub fn run() {
             if let tauri::WindowEvent::Focused(f) = event {
                 WINDOW_FOCUSED.store(*f, Ordering::Relaxed);
             }
-            // macOS：点关闭只隐藏窗口，应用留在后台继续收消息
-            #[cfg(target_os = "macos")]
+            // macOS 从 Dock 恢复，Windows 从托盘或再次启动恢复。
+            #[cfg(any(target_os = "macos", windows))]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // 隐藏成功才阻止关闭；失败则按正常关闭处理，避免窗口关不掉
-                if window.hide().is_ok() {
+                if window.label() == "main" && window.hide().is_ok() {
+                    WINDOW_FOCUSED.store(false, Ordering::Relaxed);
                     api.prevent_close();
                 }
             }
@@ -1101,6 +1142,7 @@ pub fn run() {
             let _ = window;
         })
         .invoke_handler(tauri::generate_handler![
+            quit_app,
             identity_pattern, identity_status, identity_fingerprint,
             diagnostics::run_diagnostics, diagnostics::repair_network,
             release_tag,

@@ -87,7 +87,10 @@ extension ChatCore {
     func handleIncoming(fd: Int32, ip: String) {
         guard let conn = LineConn(fd: fd, ip: ip) else { return }
         defer { conn.close() }
-        if conn.mode == "probe" { return }
+        if conn.mode == "probe" {
+            _ = conn.writeJSON(["nick": discovery?.currentNick() ?? myNick])
+            return
+        }
         Net.setTimeouts(fd, recv: conn.mode == "pair" ? 75 : 30, send: 10)
         guard let firstLine = conn.readLine(),
               let headAny = try? JSONSerialization.jsonObject(with: Data(firstLine.utf8)),
@@ -153,6 +156,7 @@ extension ChatCore {
             _ = conn.writeJSON(["ok": false, "reason": "not_paired"])
             return
         }
+        rememberPeerNick(peerId, peerNick0, authenticated: true)
         _ = conn.writeJSON(["ok": true, "pub": Crypto.myPublic()])
 
         frameLoop: while let line = conn.readLine() {

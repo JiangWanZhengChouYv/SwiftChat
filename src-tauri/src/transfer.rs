@@ -154,9 +154,30 @@ fn wait_decision(key: &str) -> Option<bool> {
     }
 }
 
+pub fn current_nick(fallback: &str) -> String {
+    shared().lock().ok().map(|g| g.nick.clone())
+        .filter(|n| !n.is_empty()).unwrap_or_else(|| fallback.to_owned())
+}
+
+// Discovery is only a change hint. Confirm the name over the pinned channel.
+pub fn refresh_nick(id: String, ip: String, port: u16) {
+    std::thread::spawn(move || {
+        let Ok(stream) = crate::crypto::channel::connect(&ip, port, &id, "probe") else { return };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+        if let Some(frame) = read_frame(&mut BufReader::new(stream)) {
+            if let Some(nick) = frame["nick"].as_str() {
+                settings::update_friend_nick(&id, nick);
+            }
+        }
+    });
+}
+
 fn handle_incoming(socket: TcpStream) {
     let Ok(mut stream) = crate::crypto::channel::accept(socket) else { return };
-    if stream.mode == "probe" { return; }
+    if stream.mode == "probe" {
+        let _ = writeln!(stream, "{}", serde_json::json!({"nick":current_nick("")}));
+        return;
+    }
     if stream.mode != "pair" { stream.set_read_timeout(Some(Duration::from_secs(30))).ok(); }
     let mut reader = BufReader::new(match stream.try_clone() { Ok(v) => v, Err(_) => return });
     let mut line = String::new();
@@ -251,6 +272,7 @@ fn handle_incoming(socket: TcpStream) {
         let _ = stream.flush();
         return;
     }
+    if let Some(n) = head["nick"].as_str() { settings::update_friend_nick(&peer_id, n); }
     let ok_resp = serde_json::json!({"ok": true, "pub": crate::crypto::my_public()});
     let _ = stream.write_all(format!("{}\n", ok_resp).as_bytes());
     let _ = stream.flush();
@@ -1015,13 +1037,18 @@ fn remember_peer_relays(peer_id: &str, relays: &[String]) {
 
 /// 本机当前为哪些设备代收着未过期密文（随 HELLO 广播，供别人拼出中继者名单）。
 pub fn relay_targets() -> Vec<String> {
-    let cutoff = settings::now_ms().saturating_sub(7 * 24 * 3600 * 1000);
-    let mut out: Vec<String> = Vec::new();
-    for it in load_relay_all() {
-        if it.ts < cutoff || it.to.is_empty() { continue; }
-        if !out.iter().any(|x| x == &it.to) { out.push(it.to); }
+    relay_counts().into_keys().collect()
+}
+
+pub fn relay_counts() -> std::collections::BTreeMap<String, usize> {
+    let cutoff = settings::now_ms().saturating_sub(604_800_000);
+    let mut counts = std::collections::BTreeMap::new();
+    for item in load_relay_all() {
+        if item.ts >= cutoff && !item.to.is_empty() {
+            *counts.entry(item.to).or_default() += 1;
+        }
     }
-    out
+    counts
 }
 
 /// 发现层发现设备上线（或 relays 声明变化）时调用：

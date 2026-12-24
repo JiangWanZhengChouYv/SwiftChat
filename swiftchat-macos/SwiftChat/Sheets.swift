@@ -53,7 +53,6 @@ struct CreateGroupSheet: View {
     @EnvironmentObject var app: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var restrictDm = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -65,13 +64,6 @@ struct CreateGroupSheet: View {
                 .frame(width: 280)
                 .focused($focused)
                 .onSubmit { create() }
-            Toggle("仅群成员可私聊", isOn: $restrictDm)
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .font(.system(size: 13))
-            Text("开启后，不在同一群里的设备无法向本机发起配对")
-                .font(.system(size: 11))
-                .foregroundColor(.wxSub)
             HStack {
                 Spacer()
                 Button("取消") { dismiss() }.buttonStyle(.glass)
@@ -88,7 +80,7 @@ struct CreateGroupSheet: View {
     private func create() {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty else { return }
-        app.createGroup(name: n, restrictDm: restrictDm)
+        app.createGroup(name: n, restrictDm: false)
         dismiss()
     }
 }

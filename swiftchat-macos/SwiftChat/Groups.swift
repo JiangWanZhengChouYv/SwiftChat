@@ -51,7 +51,7 @@ extension ChatCore {
         g.members = [GroupMember(id: myID, nick: myNick, ip: Net.localIPv4(), port: myPort,
                                  role: "owner", last_seen: nowMs())]
         g.visibility = "invite"
-        g.restrict_dm = restrictDm
+        g.restrict_dm = false
         g.key = randomData(32).base64EncodedString()
         g.created_at = nowMs()
         upsertGroup(g)

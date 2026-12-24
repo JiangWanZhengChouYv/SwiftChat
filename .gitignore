@@ -5,3 +5,6 @@ src-tauri/target/
 
 swiftchat-macos/build/
 swiftchat-macos/*.xcodeproj/
+
+# 本地交接文档
+SwiftChat-交接.md

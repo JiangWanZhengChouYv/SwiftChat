@@ -5,7 +5,7 @@
 ## MIT 或 Apache-2.0（二选一）
 
 - Tauri 框架与构建工具：tauri 2.13.0、tauri-build 2.8.0、@tauri-apps/cli
-- 系统集成：tauri-plugin-dialog 2.9.0、tauri-plugin-notification 2.8.1
+- 系统集成：tauri-plugin-dialog 2.9.0、tauri-plugin-notification 2.8.1、tauri-plugin-single-instance 2.5.5（Windows）
 - 数据处理：serde 1.0.229、serde_json 1.0.157、base64 0.22.1
 - 系统接口与加密：libc 0.2.191、rand 0.8.8、aes-gcm 0.10.3、sha2 0.10.9、hkdf 0.12.4
 

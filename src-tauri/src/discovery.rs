@@ -181,6 +181,7 @@ pub fn start(
             while !stop.load(Ordering::Relaxed) {
                 // 广播前刷新好友列表，让同域设备能拼出全局关系
                 let mut pkt = hello.clone();
+                pkt.nick = crate::transfer::current_nick(&hello.nick);
                 pkt.pattern_tag = crate::crypto::pattern_tag();
                 // Friend relationships stay local.
                 pkt.relays = crate::transfer::relay_targets();
@@ -227,7 +228,7 @@ pub fn start(
         let state = Arc::clone(&state);
         let stop = Arc::clone(&stop);
         std::thread::spawn(move || {
-            let mut last_hello = Instant::now();
+            let mut replies = HashMap::<SocketAddr, Instant>::new();
             while !stop.load(Ordering::Relaxed) {
                 let mut buf = vec![0u8; 2048];
                 let (len, addr) = match sock.recv_from(&mut buf) {
@@ -292,7 +293,9 @@ pub fn start(
                     (is_new, relays_changed, nick_changed)
                 };
                 // 记住对方昵称，离线后域/存储/中继仍能显示名字
-                if visible && (is_new || nick_changed) {
+                if (is_new || nick_changed || became_verified) && crate::crypto::status(&pkt.id) == "verified" {
+                    crate::transfer::refresh_nick(pkt.id.clone(), ip.to_string(), pkt.port);
+                } else if visible && (is_new || nick_changed) && !crate::crypto::known(&pkt.id) {
                     crate::settings::remember_peer_nick(&pkt.id, &pkt.nick);
                 }
                 // 新设备上线或中继声明变化：立即更新中继者名单，必要时定向拉取
@@ -300,8 +303,9 @@ pub fn start(
                     crate::transfer::on_peer_online(&pkt.id, &pkt.relays, is_new || became_verified);
                 }
                 // 收到 HELLO 就回一个 HERE（避免互相刷屏：限频 500ms）
-                if pkt.k == MSG_HELLO && last_hello.elapsed() > Duration::from_millis(500) {
-                    last_hello = Instant::now();
+                if pkt.k == MSG_HELLO {
+                    replies.retain(|_, t| t.elapsed() < Duration::from_millis(500));
+                    if replies.insert(addr, Instant::now()).is_some() { continue; }
                     let here = Packet {
                         m: MAGIC.to_string(),
                         k: MSG_HERE,
@@ -309,7 +313,7 @@ pub fn start(
                         v: 2,
                         fingerprint: crate::crypto::fingerprint(""),
                         pattern_tag: crate::crypto::pattern_tag(),
-                        nick: nick.clone(),
+                        nick: crate::transfer::current_nick(&nick),
                         port,
                         rank,
                         friends: Vec::new(),

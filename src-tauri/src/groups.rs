@@ -66,7 +66,7 @@ fn gen_group_id() -> String {
 
 pub fn create(name: String, owner_id: String, owner_nick: String,
               owner_ip: String, owner_port: u16,
-              visibility: String, restrict_dm: bool) -> Result<Group, String> {
+              visibility: String, _restrict_dm: bool) -> Result<Group, String> {
     let g = Group {
         id: gen_group_id(),
         name,
@@ -77,7 +77,7 @@ pub fn create(name: String, owner_id: String, owner_nick: String,
             role: "owner".into(), last_seen: settings::now_ms(),
         }],
         visibility,
-        restrict_dm,
+        restrict_dm: false,
         key: gen_group_key(),
         created_at: settings::now_ms(),
     };

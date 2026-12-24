@@ -230,10 +230,21 @@ struct SettingsDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("关系与消息流转")
                     .font(.system(size: 14, weight: .semibold))
-                Text("实线＝好友，浅虚线＝同域未配对，蓝虚线＝代收过消息")
+                Text("实线为已配对，浅虚线为图案匹配，蓝虚线为当前代收关系。蓝点表示在线。")
                     .font(.system(size: 11))
                     .foregroundColor(.wxSub)
                 NetworkGraphView(graph: app.graph)
+                let routes = app.graph.edges.filter { $0.kind == "relay" }
+                if routes.isEmpty {
+                    Text("暂无代收记录。未配对设备仅在匹配图案或参与本机代收时显示。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(routes) { edge in
+                    let holder = app.graph.nodes.first { $0.id == edge.from }?.nick ?? "中继设备"
+                    let target = app.graph.nodes.first { $0.id == edge.to }?.nick ?? "收件人"
+                    Label(holder + " 正在为 " + target + " 代收" + (edge.count > 0 ? " · \(edge.count) 条" : ""),
+                          systemImage: "tray.full").font(.callout)
+                }
             }
         }
 
@@ -404,14 +415,18 @@ struct NetworkGraphView: View {
             let R = min(min(W, H) / 2 - 46, max(70, CGFloat(70 + nodes.count * 10)))
             var pos: [String: CGPoint] = [:]
             for (i, n) in nodes.enumerated() {
-                let a = Double(i) / Double(max(nodes.count, 1)) * 2 * .pi - .pi / 2
+                if n.kind == "self" { pos[n.id] = CGPoint(x: cx, y: cy); continue }
+                let a = Double(i - 1) / Double(max(nodes.count - 1, 1)) * 2 * .pi - .pi / 2
                 pos[n.id] = CGPoint(x: cx + R * CGFloat(cos(a)), y: cy + R * CGFloat(sin(a)))
             }
             for e in graph.edges {
                 guard let a = pos[e.from], let b = pos[e.to] else { continue }
                 var path = Path()
                 path.move(to: a)
-                path.addLine(to: b)
+                let mid = CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2)
+                let bend = CGPoint(x: mid.x - (b.y-a.y)*0.38, y: mid.y + (b.x-a.x)*0.38)
+                if e.kind == "relay" { path.addQuadCurve(to: b, control: bend) }
+                else { path.addLine(to: b) }
                 let color: Color
                 var style = StrokeStyle(lineWidth: 1.2)
                 switch e.kind {
@@ -427,7 +442,7 @@ struct NetworkGraphView: View {
                 }
                 ctx.stroke(path, with: .color(color), style: style)
                 if e.kind == "relay" && e.count > 0 {
-                    let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+                    let mid = CGPoint(x: (a.x+b.x+2*bend.x)/4, y: (a.y+b.y+2*bend.y)/4)
                     let rect = CGRect(x: mid.x - 14, y: mid.y - 8, width: 28, height: 16)
                     ctx.fill(Path(roundedRect: rect, cornerRadius: 8),
                              with: .color(Color.blue.opacity(0.16)))

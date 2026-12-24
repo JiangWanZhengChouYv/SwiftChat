@@ -86,7 +86,7 @@ final class Discovery {
     private var running = false
     private let lock = NSLock()
     private var peerMap: [String: UdpPeer] = [:]
-    private var lastHelloReply: TimeInterval = 0
+    private var helloReplies: [String: TimeInterval] = [:]
 
     /// 新设备上线或 relays 声明变化。
     var onPeerOnline: ((String, [String], Bool) -> Void)?
@@ -294,7 +294,18 @@ final class Discovery {
             return (isNew, changed, nickChanged)
         }()
 
-        if visible && (isNew || nickChanged) {
+        // 广播只触发刷新，通过已验证的加密连接取得昵称。
+        if (isNew || nickChanged || becameVerified) && Crypto.status(pid) == "verified" {
+            DispatchQueue.global(qos: .utility).async {
+                guard let fd = Net.tcpConnect(host: ip, port: port, timeout: 3),
+                      let conn = LineConn(fd: fd, ip: ip, peerID: pid, mode: "probe") else { return }
+                defer { conn.close() }
+                Net.setTimeouts(fd, recv: 3, send: 3)
+                if let frame = readFrame(conn), let name = frame["nick"] as? String {
+                    ChatCore.shared.rememberPeerNick(pid, name, authenticated: true)
+                }
+            }
+        } else if visible && (isNew || nickChanged) && !Crypto.known(pid) {
             ChatCore.shared.rememberPeerNick(pid, nick)
         }
         if (visible || relayForMe) && (isNew || relaysChanged || becameVerified) {
@@ -304,8 +315,10 @@ final class Discovery {
         // 收到 HELLO 回一个 HERE（限频 500ms）
         if k == 1 {
             let now = Date().timeIntervalSince1970
-            if now - lastHelloReply > 0.5 {
-                lastHelloReply = now
+            helloReplies = helloReplies.filter { now - $0.value < 0.5 }
+            let endpoint = "\(ip):\(port)"
+            if helloReplies[endpoint] == nil {
+                helloReplies[endpoint] = now
                 sendPacket(makePacket(k: 2), ip: ip, port: port)
             }
         }

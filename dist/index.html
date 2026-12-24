@@ -495,14 +495,6 @@ body{
         <input id="gVis" type="text" value="仅群主邀请" readonly style="background:#f2f2f2;color:#888">
         <div class="hint">群聊一律由群主邀请加入，不公开发现</div>
       </div>
-      <div class="field">
-        <label>私聊限制</label>
-        <select id="gDm">
-          <option value="1">仅群成员之间可私聊</option>
-          <option value="0">不限制</option>
-        </select>
-        <div class="hint">开启后，非群成员无法与你建立私聊</div>
-      </div>
     </div>
     <div class="ft">
       <button id="gCancel">取消</button>
@@ -986,6 +978,20 @@ async function pollPeers(){
     const ps=await inv('peers')||[];
     const prev=new Set(S.online.map(p=>p.id));
     S.online=ps;
+    if(currentTab==='settings' && setSection==='graph' && $('graphWrap')){
+      inv('graph_data').then(g=>{ if(currentTab==='settings' && setSection==='graph') drawGraph(g); }).catch(()=>{});
+    }
+    if(ps.some(p=>S.convs.some(c=>c.peer_id===p.id && c.nick!==p.nick)) ||
+       (S.activePeer && S.convs.some(c=>c.peer_id===S.activePeer.id && c.nick!==S.activePeer.nick))){
+      const rows=await inv('conversations');
+      S.convs=rows;
+      const active=rows.find(c=>c.peer_id===S.activePeer?.id);
+      if(active && active.nick!==S.activePeer.nick){
+        S.activePeer.nick=active.nick;
+        $('chatName').textContent=active.nick;
+        renderMsgs();
+      }
+    }
     // 新上线或缺少公钥的已配对设备：补发离线消息 + 交换密钥
     for(const p of ps){
       const isNew=!prev.has(p.id);
@@ -1128,7 +1134,7 @@ $('saveSettings').onclick=async()=>{
     S.nick=s.nick;
     $('myAva').textContent=initial(s.nick);
     $('settingsModal').hidden=true;
-    toast('已保存，重启后生效');
+    toast('已保存，昵称立即生效，端口与目录重启后生效');
   }catch(e){ toast('保存失败',true); }
 };
 
@@ -1332,7 +1338,7 @@ function showGroupCtx(x,y,it){
 
 /* 建群 */
 $('btnNewGroup').onclick=()=>{
-  $('gName').value=''; $('gDm').value='1'; $('groupModal').hidden=false;
+  $('gName').value=''; $('groupModal').hidden=false;
 };
 $('gCancel').onclick=()=>{ $('groupModal').hidden=true; };
 $('gCreate').onclick=async()=>{
@@ -1340,7 +1346,7 @@ $('gCreate').onclick=async()=>{
   if(!name){ toast('请输入群名称',true); return; }
   try{
     const g=await inv('group_create',{
-      name, visibility:'invite', restrictDm:$('gDm').value==='1'
+      name, visibility:'invite', restrictDm:false
     });
     $('groupModal').hidden=true;
     await loadGroups();
@@ -1359,24 +1365,26 @@ function drawGraph(g){
   // 所有节点（含自己）均匀分布在圆周上，节点少时自然成三角形/多边形
   const all=(g.nodes||[]).slice();
   const R=Math.min(160, 70+all.length*10);
-  const pos={};
+  const pos=Object.create(null);
   all.forEach((n,i)=>{
-    const a=(i/Math.max(all.length,1))*2*Math.PI - Math.PI/2;
+    if(n.kind==='self'){pos[n.id]={x:cx,y:cy};return;}
+    const a=((i-1)/Math.max(all.length-1,1))*2*Math.PI - Math.PI/2;
     pos[n.id]={x:cx+R*Math.cos(a), y:cy+R*Math.sin(a)};
   });
 
   const COL={friend:'#7a7a7a',domain:'#dcdcdc',relay:'#4a90d9'};
-  let svg='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'">';
+  let svg='<svg style="width:100%;display:block" viewBox="0 0 '+W+' '+H+'">';
   // 边
   (g.edges||[]).forEach(e=>{
     const a=pos[e.from], b=pos[e.to];
     if(!a||!b) return;
     const dash=e.kind==='friend'?'':'stroke-dasharray="5 4"';
     const w=e.kind==='relay'?1.8:1.2;
-    svg+='<line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="'+(COL[e.kind]||'#ddd')+
-         '" stroke-width="'+w+'" '+dash+'/>';
+    const qx=(a.x+b.x)/2-(b.y-a.y)*.38,qy=(a.y+b.y)/2+(b.x-a.x)*.38;
+    const path='M '+a.x+' '+a.y+(e.kind==='relay'?' Q '+qx+' '+qy:' L')+' '+b.x+' '+b.y;
+    svg+='<path d="'+path+'" fill="none" stroke="'+(COL[e.kind]||'#ddd')+'" stroke-width="'+w+'" '+dash+'/>';
     if(e.kind==='relay'&&e.count>0){
-      const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+      const mx=(a.x+2*qx+b.x)/4, my=(a.y+2*qy+b.y)/4;
       svg+='<rect x="'+(mx-14)+'" y="'+(my-8)+'" width="28" height="16" rx="8" fill="#eaf3fb" stroke="#cfe3f7"/>'+
            '<text x="'+mx+'" y="'+(my+4)+'" font-size="10" fill="#3d7ab8" text-anchor="middle">'+e.count+'</text>';
     }
@@ -1397,7 +1405,11 @@ function drawGraph(g){
   });
   svg+='</svg>';
   const wrap=$('graphWrap');
-  if(wrap) wrap.innerHTML=svg;
+  if(wrap){
+    const names=new Map(all.map(n=>[n.id,n.nick]));
+    const rows=g.edges.filter(e=>e.kind==='relay').map(e=>esc(names.get(e.from))+' 正在为 '+esc(names.get(e.to))+' 代收'+(e.count?' · '+e.count+' 条':''));
+    wrap.innerHTML=svg+'<div style="padding:12px;text-align:center">'+(rows.join('<br>')||'暂无代收记录。未配对设备仅在匹配图案或参与本机代收时显示。')+'</div>';
+  }
 }
 
 /* ============ 域 ============ */
@@ -1560,6 +1572,15 @@ async function renderSetting(sec){
       '<div class="setRow"><span class="k">接收目录</span><span class="v"><input id="sgDir" type="text" placeholder="留空使用下载目录" value="'+esc(s.save_dir||'')+'"></span></div>'+
       '</div>'+
       '<div style="display:flex;gap:8px"><button class="setBtn" id="sgSave">保存</button></div>';
+    if(await inv('platform')==='windows'){
+      const quit=document.createElement('button');
+      quit.className='setBtn ghost'; quit.textContent='退出闪聊';
+      quit.onclick=()=>inv('quit_app').catch(e=>toast('退出失败：'+e,true));
+      $('sgSave').parentElement.appendChild(quit);
+      const hint=document.createElement('p'); hint.className='hint';
+      hint.textContent='关闭窗口后继续接收消息。点击退出闪聊可结束后台运行，也可从任务栏右下角的隐藏图标中退出。';
+      box.appendChild(hint);
+    }
     $('sgSave').onclick=async()=>{
       try{
         const cur=await inv('get_settings');
@@ -1616,7 +1637,7 @@ async function renderSetting(sec){
     let g={nodes:[],edges:[]};
     try{ g=await inv('graph_data'); }catch(e){}
     box.innerHTML='<div class="setSection"><h3>关系与消息流转</h3>'+
-      '<div style="font-size:12px;color:#999;margin-bottom:10px">实线＝好友，浅虚线＝同域未配对，蓝虚线＝代收过消息</div>'+
+      '<div style="font-size:12px;color:#999;margin-bottom:10px">实线为已配对，浅虚线为图案匹配，蓝虚线为当前代收关系。蓝点表示在线。</div>'+
       '<div id="graphWrap" style="background:#fafafa;border:1px solid #eee;border-radius:8px;overflow:auto"></div></div>';
     drawGraph(g);
     return;
@@ -1921,14 +1942,14 @@ window.addEventListener('unhandledrejection',e=>{
   try{ inv('log_error',{msg:'promise: '+String(e.reason)}); }catch(_){}
 });
 function releaseRank(tag){
-  const m=/^v?([0-9]{1,6})\.([0-9]{1,6})(?:\.([0-9]{1,6}))?(-rc([0-9]{0,6}))?$/.exec(tag);
+  const m=/^v?([0-9]{1,6})\.([0-9]{1,6})(?:\.([0-9]{1,6}))?(-?rc([0-9]{0,6})(-pre)?)?$/.exec(tag);
   return m?[+m[1],+m[2],+(m[3]||0),m[4]?+(m[5]||1):Infinity]:null;
 }
 function newerRelease(current, releases){
   let best=releaseRank(current),tag='';
   if(!best) return '';
   for(const r of releases){
-    if(r.draft||(r.prerelease&&!current.includes('-rc')))continue;
+    if(r.draft||(r.prerelease&&!current.includes('rc')))continue;
     const rank=releaseRank(r.tag_name);
     if(!rank)continue;
     const i=rank.findIndex((v,i)=>v!==best[i]);

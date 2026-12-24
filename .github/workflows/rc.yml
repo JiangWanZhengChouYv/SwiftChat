@@ -1,7 +1,7 @@
 name: Release Candidate
 on:
   push:
-    tags: ['[0-9]*-rc*']
+    tags: ['[0-9]*-rc*', '[0-9]*rc*-pre']
 permissions:
   contents: read
 concurrency:
@@ -76,7 +76,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
-          [[ "$tag" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?-rc[0-9]*$ ]]
+          [[ "$tag" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?-?rc[0-9]+(-pre)?$ ]]
           cd packages
           win="SwiftChat-Windows-$tag-x64-setup.exe"
           mac="SwiftChat-Mac-$tag-arm64.dmg"

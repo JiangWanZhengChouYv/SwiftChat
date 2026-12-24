@@ -205,6 +205,17 @@ pub fn remove_peer(s: &mut Settings, peer_id: &str) {
 }
 
 /// 记住某设备最近一次对外显示的昵称（离线后域、存储、中继里仍能显示名字而不是设备 ID）。
+pub fn update_friend_nick(id: &str, nick: &str) {
+    let n = nick.trim();
+    if n.is_empty() || n == id { return; }
+    let mut s = load();
+    let Some(peer) = s.peers.iter_mut().find(|p| p.trusted && p.id == id) else { return };
+    if peer.nick == n { return; }
+    peer.nick = n.to_owned();
+    s.contacts_meta.entry(id.to_owned()).or_default().nick = n.to_owned();
+    let _ = save(&s);
+}
+
 pub fn remember_peer_nick(id: &str, nick: &str) {
     let n = nick.trim();
     if id.is_empty() || n.is_empty() { return; }

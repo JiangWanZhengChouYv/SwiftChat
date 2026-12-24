@@ -76,8 +76,9 @@ struct ReleaseVersion: Comparable {
         lhs.parts.lexicographicallyPrecedes(rhs.parts)
     }
     init?(_ tag: String) {
-        guard tag.range(of: #"^v?[0-9]{1,6}\.[0-9]{1,6}(\.[0-9]{1,6})?(-rc[0-9]{0,6})?\z"#, options: .regularExpression) != nil else { return nil }
-        let pair = tag.components(separatedBy: "-rc")
+        guard tag.range(of: #"^v?[0-9]{1,6}\.[0-9]{1,6}(\.[0-9]{1,6})?(-?rc[0-9]{0,6}(-pre)?)?\z"#, options: .regularExpression) != nil else { return nil }
+        let normalized = tag.replacingOccurrences(of: "-pre", with: "").replacingOccurrences(of: "-rc", with: "rc")
+        let pair = normalized.components(separatedBy: "rc")
         let nums = pair[0].drop(while: { $0 == "v" }).split(separator: ".").compactMap { Int($0) }
         parts = [nums[0], nums[1], nums.count == 3 ? nums[2] : 0,
                  pair.count == 1 ? Int.max : (Int(pair[1]) ?? 1)]
@@ -91,7 +92,7 @@ final class ReleaseCheck: ObservableObject {
         let draft: Bool
         let prerelease: Bool
     }
-    static let tag = Bundle.main.object(forInfoDictionaryKey: "SwiftChatRelease") as? String ?? "0.5-rc2"
+    static let tag = Bundle.main.object(forInfoDictionaryKey: "SwiftChatRelease") as? String ?? "0.5rc3-pre"
     @Published var latest = ""
     @Published var status = ""
     @Published var busy = false
@@ -110,7 +111,7 @@ final class ReleaseCheck: ObservableObject {
             let list = try JSONDecoder().decode([Release].self, from: data)
             var best = current
             var tag = ""
-            for r in list where !r.draft && (!r.prerelease || Self.tag.contains("-rc")) {
+            for r in list where !r.draft && (!r.prerelease || Self.tag.contains("rc")) {
                 if let version = ReleaseVersion(r.tag_name), version > best {
                     best = version
                     tag = r.tag_name
